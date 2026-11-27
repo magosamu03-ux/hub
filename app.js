@@ -53,7 +53,7 @@ function defaults() {
   return {
     v: 1, seeded: false,
     settings: { dark: false, hue: 210, sound: true, vol: 80, mid: false, city: null, gclient: '', lastBackup: null },
-    items: [], events: [], alarms: [], done: {}, astate: {}, fired: {}, rules: defaultRules(),
+    items: [], events: [], done: {}, astate: {}, fired: {}, rules: defaultRules(),
     wx: null, gev: [], gdel: [], glast: null
   };
 }
@@ -354,7 +354,7 @@ function viewOggi() {
     '<div class="sec">Routine di oggi</div><div class="g">' + listHtml(rt, 'routine', D, 'Nessuna routine. Aggiungila con + qui sotto.') + '<button class="add" data-a="newItem" data-t="routine"><i class="ti ti-plus"></i> Nuova routine</button></div>' +
     '<div class="two"><div class="g mini-c" data-a="goto" data-t="casa"><small>Casa</small><div class="big2">' + c(ca) + '/' + ca.length + '</div>' + bar(c(ca), ca.length) + (late ? '<small class="lt">' + late + ' in ritardo</small>' : '') + '</div>' +
     '<div class="g mini-c" data-a="goto" data-t="lavoro"><small>Lavoro</small><div class="big2">' + c(la) + '/' + la.length + '</div>' + bar(c(la), la.length) + '</div></div>' +
-    '<div class="g row" data-a="regOpen"><i class="ti ti-bell big3"></i><div class="tt">Registro avvisi<small>' + (n.due ? n.due + ' da gestire' : 'niente da gestire') + ' · ' + n.soon + ' in arrivo · ' + S.alarms.filter(a => a.on).length + ' sveglie</small></div><i class="ti ti-chevron-right"></i></div>' +
+    '<div class="g row" data-a="regOpen"><i class="ti ti-bell big3"></i><div class="tt">Registro avvisi<small>' + (n.due ? n.due + ' da gestire' : 'niente da gestire') + ' · ' + n.soon + ' in arrivo</small></div><i class="ti ti-chevron-right"></i></div>' +
     (S.settings.city ? '' : '') + '</div>';
 }
 function noticeCounts() {
@@ -535,29 +535,25 @@ function saveEvent(f) {
 document.addEventListener('submit', e => {
   const f = e.target.closest('form[data-f]'); if (!f) return; e.preventDefault();
   const kind = f.dataset.f; let ok = false;
-  if (kind === 'item') ok = saveItem(f); else if (kind === 'event') ok = saveEvent(f); else if (kind === 'alarm') ok = saveAlarm(f); else if (kind === 'rule') ok = saveRule(f); else if (kind === 'city') { citySearch(val(f, 'q')); return; }
+  if (kind === 'item') ok = saveItem(f); else if (kind === 'event') ok = saveEvent(f); else if (kind === 'rule') ok = saveRule(f); else if (kind === 'city') { citySearch(val(f, 'q')); return; }
   if (ok) { play('lavoro'); closeLayer(); setTimeout(repaint, 60); }
 });
 
 /* ============================================================
-   REGISTRO AVVISI E SVEGLIE
+   REGISTRO AVVISI
    ============================================================ */
 function regHtml() {
   const t = today(), ns = computeNotices(addDays(t, -2), addDays(t, 3));
   const rows = { due: [], soon: [], done: [] };
   ns.forEach(n => { const s = noticeState(n); if (s === 'due') { if (n.at > Date.now() - 2 * 864e5) rows.due.push(n); } else if (s === 'soon') rows.soon.push(n); else rows.done.push(n); });
   rows.done = rows.done.filter(n => n.at > Date.now() - 2 * 864e5).reverse();
-  const L = V.regTab === 'alarms' ? null : rows[V.regTab];
+  const L = rows[V.regTab];
   const nrow = n => { const s = S.astate[n.key]; const ts = (s && s.s === 'snooze') ? s.until : n.at; const dd = dstr(new Date(ts)); const ico = n.type === 'evento' ? 'calendar' : n.type === 'casa' ? 'home' : n.type === 'lavoro' ? 'briefcase' : 'repeat';
     return '<div class="row ro"><i class="ti ti-' + ico + ' ic-c"></i><div class="tt">' + esc(n.title) + '<small>' + dueLabel(dd) + ' · ' + hm(ts) + (n.occ && n.occ !== dd ? ' · per ' + fmtDay(n.occ) : '') + '</small></div>' +
       (V.regTab === 'done' ? '' : '<button class="mini t" data-a="ntDone" data-k="' + esc(n.key) + '" aria-label="Fatto"><i class="ti ti-check"></i></button><button class="mini t" data-a="ntSnz" data-k="' + esc(n.key) + '" aria-label="Rimanda"><i class="ti ti-clock-pause"></i></button><button class="mini t" data-a="ntSkip" data-k="' + esc(n.key) + '" aria-label="Salta"><i class="ti ti-x"></i></button>') + '</div>'; };
-  let body;
-  if (V.regTab === 'alarms') {
-    body = (S.alarms.length ? S.alarms.map(a => '<div class="row ro"><i class="ti ti-alarm ic-c"></i><div class="tt">' + pad(a.h) + ':' + pad(a.m) + ' · ' + esc(a.label || 'Sveglia') + '<small>' + (a.days.length ? a.days.map(d => DOW[d]).join(' · ') : 'una volta') + '</small></div><a class="mini t" href="' + alarmIntent(a) + '" onclick="toast(\'Se non si apre, imposta a mano ' + pad(a.h) + ':' + pad(a.m) + ' nell\\\'Orologio\')" aria-label="Imposta nell\'Orologio"><i class="ti ti-external-link"></i></a><button class="mini t" data-a="alarmEdit" data-id="' + a.id + '" aria-label="Modifica"><i class="ti ti-pencil"></i></button></div>').join('') : '<div class="empty">Nessuna sveglia salvata.</div>') +
-      '<button class="add" data-a="alarmNew"><i class="ti ti-plus"></i> Nuova sveglia</button><a class="add lnk" href="intent:#Intent;action=android.intent.action.SHOW_ALARMS;end"><i class="ti ti-alarm"></i> Apri l\'app Orologio</a><p class="note">Le sveglie vere suonano dall\'app Orologio del telefono. Qui tieni il tuo elenco e con il tasto <i class="ti ti-external-link"></i> prepari la sveglia con ora ed etichetta: conferma con un tocco. I giorni di ripetizione si scelgono poi nell\'Orologio. Se il tasto non apre nulla, usa "Apri l\'app Orologio" e imposta l\'ora a mano.</p>';
-  } else body = (L.length ? L.map(nrow).join('') : '<div class="empty">Niente qui.</div>');
-  return pageHtml(hdr('Avvisi e sveglie', 'Registro', icb('close', 'x', 'Chiudi')) +
-    '<div class="chips c3">' + chip('regTab', V.regTab === 'due', 'Da gestire (' + rows.due.length + ')', 'data-m="due"') + chip('regTab', V.regTab === 'soon', 'In arrivo (' + rows.soon.length + ')', 'data-m="soon"') + chip('regTab', V.regTab === 'done', 'Fatti', 'data-m="done"') + chip('regTab', V.regTab === 'alarms', 'Sveglie', 'data-m="alarms"') + '</div>' +
+  const body = L.length ? L.map(nrow).join('') : '<div class="empty">Niente qui.</div>';
+  return pageHtml(hdr('Avvisi', 'Registro', icb('close', 'x', 'Chiudi')) +
+    '<div class="chips c3">' + chip('regTab', V.regTab === 'due', 'Da gestire (' + rows.due.length + ')', 'data-m="due"') + chip('regTab', V.regTab === 'soon', 'In arrivo (' + rows.soon.length + ')', 'data-m="soon"') + chip('regTab', V.regTab === 'done', 'Fatti', 'data-m="done"') + '</div>' +
     '<div class="g">' + body + '</div><p class="note">Gli avvisi restano qui anche se li togli dalla tendina del telefono, finché non li segni fatti.</p>');
 }
 ACT.regOpen = () => { play('click'); V.regTab = 'due'; openLayer('page', regHtml); };
@@ -567,26 +563,6 @@ ACT.ntSkip = el => { S.astate[el.dataset.k] = { s: 'skip' }; play('tick'); save(
 ACT.ntSnz = el => { play('click'); openLayer('sheet', () => sheetHtml('<div class="sh-h"><b>Rimanda l\'avviso</b>' + icb('close', 'x', 'Chiudi') + '</div><div class="btns col">' + [['1h', 'Tra un\'ora'], ['slot', 'Alla prossima fascia (2 ore)'], ['tom', 'Domani mattina']].map(o => '<button class="btn" data-a="snz" data-w="' + o[0] + '" data-k="' + esc(el.dataset.k) + '">' + o[1] + '</button>').join('') + '</div>')).noRepaint = true; };
 ACT.snz = el => { const w = el.dataset.w, n = new Date(); let until; if (w === '1h') until = Date.now() + 36e5; else if (w === 'slot') { const h = Math.floor(n.getHours() / 2) * 2 + 2; until = atTs(today(), h, 0); } else until = atTs(addDays(today(), 1), 8, 0); S.astate[el.dataset.k] = { s: 'snooze', until }; delete S.fired[el.dataset.k]; save(); play('tick'); closeLayer(); setTimeout(repaint, 60); };
 function findNotice(k) { const t = today(); return computeNotices(addDays(t, -3), addDays(t, 4)).find(n => n.key === k); }
-function alarmForm(a) {
-  return '<form data-f="alarm" data-id="' + (a.id || '') + '"><div class="sh-h"><b>' + (a.id ? 'Modifica sveglia' : 'Nuova sveglia') + '</b>' + icb('close', 'x', 'Chiudi') + '</div>' +
-    '<label>Ora<input name="time" type="time" value="' + pad(a.h == null ? 7 : a.h) + ':' + pad(a.m == null ? 0 : a.m) + '"></label>' +
-    '<label>Nome<input name="label" value="' + esc(a.label || '') + '" maxlength="40" placeholder="Es. Sveglia lavoro" autocomplete="off"></label>' +
-    '<div class="field"><span class="fl">Giorni (nessuno = una volta)</span><div class="days">' + DAYBOX.map(d => '<label class="dbx"><input type="checkbox" name="days" value="' + d + '"' + (a.days && a.days.indexOf(d) > -1 ? ' checked' : '') + '><span>' + DOW[d].charAt(0).toUpperCase() + '</span></label>').join('') + '</div></div>' +
-    '<div class="btns">' + (a.id ? '<button type="button" class="btn danger" data-a="alarmDel" data-id="' + a.id + '"><i class="ti ti-trash"></i> Elimina</button>' : '') + '<button type="submit" class="btn pri"><i class="ti ti-check"></i> Salva</button></div></form>';
-}
-ACT.alarmNew = () => { play('click'); openLayer('sheet', () => sheetHtml(alarmForm({}))).noRepaint = true; };
-ACT.alarmEdit = el => { const a = S.alarms.find(x => x.id === el.dataset.id); if (!a) return; play('click'); openLayer('sheet', () => sheetHtml(alarmForm(a))).noRepaint = true; };
-ACT.alarmDel = el => { S.alarms = S.alarms.filter(x => x.id !== el.dataset.id); save(); play('nav'); closeLayer(); setTimeout(repaint, 60); };
-function saveAlarm(f) {
-  const id = f.dataset.id, t = val(f, 'time'); if (!t) { toast('Scegli l\'ora'); return false; }
-  const data = { h: +t.slice(0, 2), m: +t.slice(3, 5), label: val(f, 'label').trim(), days: checked(f, 'days').map(Number), on: true };
-  if (id) Object.assign(S.alarms.find(x => x.id === id), data); else S.alarms.push(Object.assign({ id: uid() }, data)); save(); return true;
-}
-/* link diretto all'Orologio: deve essere un vero link toccato dall'utente, senza ritardi */
-function alarmIntent(a) {
-  const msg = encodeURIComponent(a.label || 'Sveglia').replace(/;/g, '%3B');
-  return 'intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=' + a.h + ';i.android.intent.extra.alarm.MINUTES=' + a.m + ';S.android.intent.extra.alarm.MESSAGE=' + msg + ';end';
-}
 
 /* ============================================================
    METEO (Open-Meteo, gratuito, senza chiave)
