@@ -131,3 +131,5 @@ body.d #toast{background:#eef2f7;color:#0d121b}
 @keyframes pp{0%{transform:scale(.97)}60%{transform:scale(1.025)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
 @media (min-width:700px){#view{padding-left:calc(50% - 320px);padding-right:calc(50% - 320px)}.tb{left:calc(50% - 310px);right:calc(50% - 310px)}}
+a.mini{text-decoration:none}
+a.add.lnk{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;margin-top:8px}

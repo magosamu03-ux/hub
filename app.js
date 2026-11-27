@@ -553,8 +553,8 @@ function regHtml() {
       (V.regTab === 'done' ? '' : '<button class="mini t" data-a="ntDone" data-k="' + esc(n.key) + '" aria-label="Fatto"><i class="ti ti-check"></i></button><button class="mini t" data-a="ntSnz" data-k="' + esc(n.key) + '" aria-label="Rimanda"><i class="ti ti-clock-pause"></i></button><button class="mini t" data-a="ntSkip" data-k="' + esc(n.key) + '" aria-label="Salta"><i class="ti ti-x"></i></button>') + '</div>'; };
   let body;
   if (V.regTab === 'alarms') {
-    body = (S.alarms.length ? S.alarms.map(a => '<div class="row ro"><i class="ti ti-alarm ic-c"></i><div class="tt">' + pad(a.h) + ':' + pad(a.m) + ' · ' + esc(a.label || 'Sveglia') + '<small>' + (a.days.length ? a.days.map(d => DOW[d]).join(' · ') : 'una volta') + '</small></div><button class="mini t" data-a="alarmGo" data-id="' + a.id + '" aria-label="Apri Orologio"><i class="ti ti-external-link"></i></button><button class="mini t" data-a="alarmEdit" data-id="' + a.id + '" aria-label="Modifica"><i class="ti ti-pencil"></i></button></div>').join('') : '<div class="empty">Nessuna sveglia salvata.</div>') +
-      '<button class="add" data-a="alarmNew"><i class="ti ti-plus"></i> Nuova sveglia</button><p class="note">Le sveglie vere suonano dall\'app Orologio del telefono. Qui tieni il tuo elenco e con il tasto <i class="ti ti-external-link"></i> apri l\'Orologio con ora ed etichetta già pronte: conferma con un tocco.</p>';
+    body = (S.alarms.length ? S.alarms.map(a => '<div class="row ro"><i class="ti ti-alarm ic-c"></i><div class="tt">' + pad(a.h) + ':' + pad(a.m) + ' · ' + esc(a.label || 'Sveglia') + '<small>' + (a.days.length ? a.days.map(d => DOW[d]).join(' · ') : 'una volta') + '</small></div><a class="mini t" href="' + alarmIntent(a) + '" onclick="toast(\'Se non si apre, imposta a mano ' + pad(a.h) + ':' + pad(a.m) + ' nell\\\'Orologio\')" aria-label="Imposta nell\'Orologio"><i class="ti ti-external-link"></i></a><button class="mini t" data-a="alarmEdit" data-id="' + a.id + '" aria-label="Modifica"><i class="ti ti-pencil"></i></button></div>').join('') : '<div class="empty">Nessuna sveglia salvata.</div>') +
+      '<button class="add" data-a="alarmNew"><i class="ti ti-plus"></i> Nuova sveglia</button><a class="add lnk" href="intent:#Intent;action=android.intent.action.SHOW_ALARMS;end"><i class="ti ti-alarm"></i> Apri l\'app Orologio</a><p class="note">Le sveglie vere suonano dall\'app Orologio del telefono. Qui tieni il tuo elenco e con il tasto <i class="ti ti-external-link"></i> prepari la sveglia con ora ed etichetta: conferma con un tocco. I giorni di ripetizione si scelgono poi nell\'Orologio. Se il tasto non apre nulla, usa "Apri l\'app Orologio" e imposta l\'ora a mano.</p>';
   } else body = (L.length ? L.map(nrow).join('') : '<div class="empty">Niente qui.</div>');
   return pageHtml(hdr('Avvisi e sveglie', 'Registro', icb('close', 'x', 'Chiudi')) +
     '<div class="chips c3">' + chip('regTab', V.regTab === 'due', 'Da gestire (' + rows.due.length + ')', 'data-m="due"') + chip('regTab', V.regTab === 'soon', 'In arrivo (' + rows.soon.length + ')', 'data-m="soon"') + chip('regTab', V.regTab === 'done', 'Fatti', 'data-m="done"') + chip('regTab', V.regTab === 'alarms', 'Sveglie', 'data-m="alarms"') + '</div>' +
@@ -582,11 +582,11 @@ function saveAlarm(f) {
   const data = { h: +t.slice(0, 2), m: +t.slice(3, 5), label: val(f, 'label').trim(), days: checked(f, 'days').map(Number), on: true };
   if (id) Object.assign(S.alarms.find(x => x.id === id), data); else S.alarms.push(Object.assign({ id: uid() }, data)); save(); return true;
 }
-ACT.alarmGo = el => {
-  const a = S.alarms.find(x => x.id === el.dataset.id); if (!a) return; play('click');
-  const u = 'intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=' + a.h + ';i.android.intent.extra.alarm.MINUTES=' + a.m + ';S.android.intent.extra.alarm.MESSAGE=' + encodeURIComponent(a.label || 'Sveglia') + ';B.android.intent.extra.alarm.SKIP_UI=false;end';
-  toast('Apro l\'Orologio… conferma con un tocco'); setTimeout(() => { try { window.location.href = u; } catch (e) { toast('Apri l\'Orologio a mano: ' + pad(a.h) + ':' + pad(a.m)); } }, 350);
-};
+/* link diretto all'Orologio: deve essere un vero link toccato dall'utente, senza ritardi */
+function alarmIntent(a) {
+  const msg = encodeURIComponent(a.label || 'Sveglia').replace(/;/g, '%3B');
+  return 'intent:#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=' + a.h + ';i.android.intent.extra.alarm.MINUTES=' + a.m + ';S.android.intent.extra.alarm.MESSAGE=' + msg + ';end';
+}
 
 /* ============================================================
    METEO (Open-Meteo, gratuito, senza chiave)
