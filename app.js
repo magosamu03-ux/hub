@@ -744,9 +744,10 @@ function saveRule(f) {
 /* ============================================================
    NOTE: bacheca a liste e schede (stile Trello) con editor formattato
    ============================================================ */
-const NCOL = [['', 'Nessuno'], ['#fde68a', 'Giallo'], ['#fbcfe8', 'Rosa'], ['#bbf7d0', 'Verde'], ['#bae6fd', 'Azzurro'], ['#ddd6fe', 'Viola'], ['#fed7aa', 'Arancio']];
-const FCOL = ['#111827', '#6b7280', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777'];
-const HCOL = ['', '#fde047', '#fda4af', '#86efac', '#7dd3fc', '#c4b5fd'];
+const HCOL = ['', '#ffffff', '#fde047', '#fda4af', '#86efac', '#7dd3fc', '#c4b5fd'];
+const okCol = c => /^(#[0-9a-f]{3,8}|hsl\(\d{1,3},\d{1,3}%,\d{1,3}%\))$/i.test(c || '');
+const hueOf = (c, d) => { const m = /^hsl\((\d+),/.exec(c || ''); return m ? +m[1] : d; };
+const TXC = h => 'hsl(' + h + ',85%,42%)', CDC = h => 'hsl(' + h + ',90%,85%)';
 function nb() { if (!S.notes || !Array.isArray(S.notes.lists)) S.notes = defaultNotes(); return S.notes; }
 function findCard(l, c) { const L = nb().lists.find(x => x.id === l); if (!L) return null; const i = L.cards.findIndex(x => x.id === c); return i < 0 ? null : { L, i, c: L.cards[i] }; }
 function cleanHtml(h) {
@@ -758,6 +759,8 @@ function cleanHtml(h) {
       if (c.nodeType !== 1 || !OK[c.tagName]) { if (c.nodeType === 1 && /^(SCRIPT|STYLE)$/.test(c.tagName)) { c.remove(); return; } while (c.firstChild) n.insertBefore(c.firstChild, c); c.remove(); return; }
       Array.from(c.attributes).forEach(a => {
         if (a.name === 'size' && /^[1-7]$/.test(a.value)) return;
+        if (c.tagName === 'DIV' && a.name === 'class' && a.value === 'ck-line') return;
+        if (c.tagName === 'DIV' && a.name === 'data-ck' && /^[01]$/.test(a.value)) return;
         if (a.name === 'color' && /^#?[0-9a-f]{3,8}$/i.test(a.value)) return;
         if (a.name === 'style') { const keep = a.value.split(';').map(x => x.trim()).filter(x => /^(color|background-color|font-size|font-weight|font-style|text-decoration(-line)?|text-align)\s*:\s*[#a-z0-9(),.\s%-]+$/i.test(x) && !/url|expression/i.test(x)); if (keep.length) c.setAttribute('style', keep.join(';')); else c.removeAttribute('style'); return; }
         c.removeAttribute(a.name);
@@ -773,7 +776,7 @@ function viewNote() {
   const cols = N.lists.map((L, li) => {
     const cards = L.cards.map(c => {
       const pv = plainOf(c.html);
-      return '<div class="ncard" data-a="cardOpen" data-l="' + L.id + '" data-c="' + c.id + '"' + (c.color ? ' style="--cc:' + c.color + '"' : '') + '><b>' + esc(c.title || 'Senza titolo') + '</b>' + (pv ? '<p>' + esc(pv.slice(0, 110)) + (pv.length > 110 ? '…' : '') + '</p>' : '') + '</div>';
+      return '<div class="ncard" data-a="cardOpen" data-l="' + L.id + '" data-c="' + c.id + '"' + (okCol(c.color) ? ' style="--cc:' + c.color + '"' : '') + '><b>' + esc(c.title || 'Senza titolo') + '</b>' + (pv ? '<p>' + esc(pv.slice(0, 110)) + (pv.length > 110 ? '…' : '') + '</p>' : '') + '</div>';
     }).join('');
     return '<section class="ncol"><div class="nch"><b>' + esc(L.title) + '</b><span class="cnt">' + L.cards.length + '</span><button class="mini" data-a="listEdit" data-l="' + L.id + '" aria-label="Modifica lista"><i class="ti ti-dots"></i></button></div>' +
       '<div class="ncs">' + (cards || '<div class="empty">Nessuna scheda</div>') + '</div>' +
@@ -815,26 +818,28 @@ function saveNewCard(f) {
 }
 /* ---- editor della scheda ---- */
 let nSel = null;
-document.addEventListener('selectionchange', () => { const ed = $('#ced'); const s = window.getSelection(); if (ed && s.rangeCount && ed.contains(s.anchorNode)) nSel = s.getRangeAt(0).cloneRange(); });
+function curPt() { const ed = $('#ced'); if (!ed) return 12; let n = nSel ? nSel.startContainer : null; if (!n || !ed.contains(n)) n = ed; if (n.nodeType === 3) n = n.parentElement; return Math.round(parseFloat(getComputedStyle(n).fontSize) * 0.75); }
+function showPt() { const v = $('#fsv'); if (v) v.textContent = curPt(); }
+document.addEventListener('selectionchange', () => { const ed = $('#ced'); const s = window.getSelection(); if (ed && s.rangeCount && ed.contains(s.anchorNode)) { nSel = s.getRangeAt(0).cloneRange(); showPt(); } });
 document.addEventListener('mousedown', e => { if (e.target.closest('.fmt button')) e.preventDefault(); });
 function cardPage(l, c) {
   const f = findCard(l, c); if (!f) return pageHtml('<p class="empty">Scheda non trovata</p>');
   const k = f.c, B = (cmd, ic, lab, extra) => '<button type="button" class="fb" data-a="fmt" data-cmd="' + cmd + '" ' + (extra || '') + ' aria-label="' + lab + '"><i class="ti ti-' + ic + '"></i></button>';
-  const sizes = [['2', 'Piccolo'], ['3', 'Normale'], ['5', 'Grande'], ['6', 'Enorme']];
-  return pageHtml('<div class="h"><div><small>Scheda</small></div><div class="hr">' + icb('cardDel', 'trash', 'Elimina scheda', 'data-l="' + l + '" data-c="' + c + '"') + icb('close', 'check', 'Fatto') + '</div></div>' +
+  const ids = 'data-l="' + l + '" data-c="' + c + '"';
+  return pageHtml('<div class="h"><div><small>Scheda</small></div><div class="hr">' + icb('cardDel', 'trash', 'Elimina scheda', ids) + icb('close', 'check', 'Fatto') + '</div></div>' +
     '<input class="ctitle" id="ctitle" data-i="ctitle" value="' + esc(k.title) + '" maxlength="80" placeholder="Titolo" autocomplete="off">' +
     '<div class="fmt">' +
     '<div class="fr">' + B('bold', 'bold', 'Grassetto') + B('italic', 'italic', 'Corsivo') + B('underline', 'underline', 'Sottolineato') + B('strikeThrough', 'strikethrough', 'Barrato') + B('superscript', 'superscript', 'Apice') + B('subscript', 'subscript', 'Pedice') + B('removeFormat', 'clear-formatting', 'Pulisci formato') + B('undo', 'arrow-back-up', 'Annulla') + B('redo', 'arrow-forward-up', 'Ripeti') + '</div>' +
-    '<div class="fr">' + sizes.map(z => '<button type="button" class="fb tx" data-a="fmt" data-cmd="fontSize" data-v="' + z[0] + '">' + z[1] + '</button>').join('') + '</div>' +
-    '<div class="fr">' + B('formatBlock', 'h-2', 'Titolo grande', 'data-v="H2"') + B('formatBlock', 'h-3', 'Titolo medio', 'data-v="H3"') + B('formatBlock', 'blockquote', 'Citazione', 'data-v="BLOCKQUOTE"') + B('formatBlock', 'text-size', 'Testo normale', 'data-v="DIV"') + B('insertUnorderedList', 'list', 'Elenco puntato') + B('insertOrderedList', 'list-numbers', 'Elenco numerato') + B('indent', 'indent-increase', 'Rientro') + B('outdent', 'indent-decrease', 'Riduci rientro') + '</div>' +
+    '<div class="fr"><span class="fl">Dimensione</span><button type="button" class="fb" data-a="fsz" data-s="-1" aria-label="Riduci"><i class="ti ti-minus"></i></button><span class="fsv"><b id="fsv">12</b> pt</span><button type="button" class="fb" data-a="fsz" data-s="1" aria-label="Aumenta"><i class="ti ti-plus"></i></button></div>' +
+    '<div class="fr">' + B('formatBlock', 'h-2', 'Titolo grande', 'data-v="H2"') + B('formatBlock', 'h-3', 'Titolo medio', 'data-v="H3"') + B('formatBlock', 'blockquote', 'Citazione', 'data-v="BLOCKQUOTE"') + B('formatBlock', 'text-size', 'Testo normale', 'data-v="DIV"') + B('insertUnorderedList', 'list', 'Elenco puntato') + B('insertOrderedList', 'list-numbers', 'Elenco numerato') + '<button type="button" class="fb" data-a="ckList" aria-label="Caselle da spuntare"><i class="ti ti-checkbox"></i></button>' + B('indent', 'indent-increase', 'Rientro') + B('outdent', 'indent-decrease', 'Riduci rientro') + '</div>' +
     '<div class="fr">' + B('justifyLeft', 'align-left', 'A sinistra') + B('justifyCenter', 'align-center', 'Centrato') + B('justifyRight', 'align-right', 'A destra') + B('justifyFull', 'align-justified', 'Giustificato') + '</div>' +
-    '<div class="fr"><span class="fl">Testo</span>' + FCOL.map(x => '<button type="button" class="sw2" style="background:' + x + '" data-a="fmt" data-cmd="foreColor" data-v="' + x + '" aria-label="Colore testo ' + x + '"></button>').join('') + '</div>' +
+    '<div class="fr"><span class="fl">Testo</span><span class="pvc" style="background:' + TXC(220) + '"></span><input type="range" class="hs ht" min="0" max="359" value="220" data-i="tcol" data-c="tcol" aria-label="Colore testo"><button type="button" class="fb tx" data-a="fmt" data-cmd="foreColor" data-v="auto">Auto</button></div>' +
     '<div class="fr"><span class="fl">Evidenzia</span>' + HCOL.map(x => '<button type="button" class="sw2' + (x ? '' : ' none') + '" style="background:' + (x || 'transparent') + '" data-a="fmt" data-cmd="hiliteColor" data-v="' + (x || 'transparent') + '" aria-label="Evidenziatore ' + (x || 'nessuno') + '"></button>').join('') + '</div>' +
     '</div>' +
     '<div class="ced" id="ced" data-i="ced" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Scrivi qui…">' + cleanHtml(k.html) + '</div>' +
-    '<div class="cmeta"><label>Colore scheda<div class="cols">' + NCOL.map(x => '<button type="button" class="sw2' + (x[0] ? '' : ' none') + (k.color === x[0] ? ' sel' : '') + '" style="background:' + (x[0] || 'transparent') + '" data-a="cardColor" data-l="' + l + '" data-c="' + c + '" data-v="' + x[0] + '" aria-label="' + x[1] + '"></button>').join('') + '</div></label>' +
+    '<div class="cmeta"><div class="lblx">Colore scheda</div><div class="srow"><span class="pvc" style="background:' + (okCol(k.color) ? k.color : 'transparent') + '"></span><input type="range" class="hs hp" min="0" max="359" value="' + hueOf(k.color, 50) + '" data-i="ccol" data-c="ccol" aria-label="Colore scheda"><button type="button" class="btn sm" data-a="cardColor" ' + ids + ' data-v="">Nessuno</button></div>' +
     '<label>Sposta nella lista<select data-c="cardTo" data-l="' + l + '" data-cid="' + c + '">' + nb().lists.map(L => '<option value="' + L.id + '"' + (L.id === l ? ' selected' : '') + '>' + esc(L.title) + '</option>').join('') + '</select></label>' +
-    '<div class="btns"><button type="button" class="btn" data-a="cardUp" data-l="' + l + '" data-c="' + c + '" data-s="-1"><i class="ti ti-arrow-up"></i> Su</button><button type="button" class="btn" data-a="cardUp" data-l="' + l + '" data-c="' + c + '" data-s="1"><i class="ti ti-arrow-down"></i> Giù</button></div></div>');
+    '<div class="btns"><button type="button" class="btn" data-a="cardUp" ' + ids + ' data-s="-1"><i class="ti ti-arrow-up"></i> Su</button><button type="button" class="btn" data-a="cardUp" ' + ids + ' data-s="1"><i class="ti ti-arrow-down"></i> Giù</button></div></div>');
 }
 function openCard(l, c) {
   play('click');
@@ -850,13 +855,69 @@ function flushCard(r) {
 function curCard() { const L = LAY[LAY.length - 1]; return L && L.card; }
 INP.ced = () => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (f) { f.c.html = cleanHtml($('#ced').innerHTML); save(); } };
 INP.ctitle = el => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (f) { f.c.title = el.value; save(); } };
+function restoreSel(ed) { if (document.activeElement !== ed) { ed.focus(); if (nSel) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(nSel); } } }
 ACT.fmt = el => {
-  const ed = $('#ced'); if (!ed) return;
-  if (document.activeElement !== ed) { ed.focus(); if (nSel) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(nSel); } }
-  try { document.execCommand('styleWithCSS', false, true); document.execCommand(el.dataset.cmd, false, el.dataset.v || null); } catch (e) { }
+  const ed = $('#ced'); if (!ed) return; restoreSel(ed);
+  let v = el.dataset.v || null; if (v === 'auto') v = getComputedStyle(ed).color;
+  try { document.execCommand('styleWithCSS', false, true); document.execCommand(el.dataset.cmd, false, v); } catch (e) { }
   play('tick'); INP.ced();
 };
-ACT.cardColor = el => { const f = findCard(el.dataset.l, el.dataset.c); if (!f) return; f.c.color = el.dataset.v; save(); play('tick'); $$('.cols .sw2').forEach(b => b.classList.toggle('sel', b === el)); };
+/* dimensione in punti (come Samsung Notes) */
+function setPt(ed, pt) {
+  const s = window.getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0);
+  if (r.collapsed) {
+    const sp = document.createElement('span'); sp.style.fontSize = pt + 'pt'; sp.textContent = '​'; r.insertNode(sp);
+    const nr = document.createRange(); nr.setStart(sp.firstChild, 1); nr.collapse(true); s.removeAllRanges(); s.addRange(nr); nSel = nr.cloneRange(); return;
+  }
+  document.execCommand('styleWithCSS', false, false); document.execCommand('fontSize', false, '7'); document.execCommand('styleWithCSS', false, true);
+  const fs = Array.from(ed.querySelectorAll('font[size="7"]')); if (!fs.length) return; let first = null, last = null;
+  fs.forEach(f => {
+    const sp = document.createElement('span'); sp.style.fontSize = pt + 'pt'; while (f.firstChild) sp.appendChild(f.firstChild); f.parentNode.replaceChild(sp, f);
+    sp.querySelectorAll('[style]').forEach(x => { x.style.fontSize = ''; if (!x.getAttribute('style')) x.removeAttribute('style'); });
+    first = first || sp; last = sp;
+  });
+  const nr = document.createRange(); nr.setStart(first, 0); nr.setEnd(last, last.childNodes.length); s.removeAllRanges(); s.addRange(nr); nSel = nr.cloneRange();
+}
+ACT.fsz = el => {
+  const ed = $('#ced'); if (!ed) return; restoreSel(ed);
+  const pt = Math.max(6, Math.min(96, curPt() + (+el.dataset.s))); setPt(ed, pt); play('tick'); INP.ced(); showPt();
+};
+/* caselle quadrate da spuntare */
+function topBlock(ed) { const s = window.getSelection(); let n = s.anchorNode; if (!n || !ed.contains(n)) return null; if (n.nodeType === 3) n = n.parentNode; while (n && n !== ed && n.parentNode !== ed) n = n.parentNode; return n && n !== ed ? n : null; }
+ACT.ckList = () => {
+  const ed = $('#ced'); if (!ed) return; restoreSel(ed);
+  try { document.execCommand('formatBlock', false, 'div'); } catch (e) { }
+  const s = window.getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0);
+  let bl = Array.from(ed.children).filter(x => x.tagName === 'DIV' && r.intersectsNode(x));
+  if (!bl.length) { const b = topBlock(ed); if (b && b.tagName === 'DIV') bl = [b]; }
+  if (!bl.length) return;
+  const on = !bl[0].classList.contains('ck-line');
+  bl.forEach(b => { if (on) { b.classList.add('ck-line'); b.setAttribute('data-ck', '0'); } else { b.classList.remove('ck-line'); b.removeAttribute('data-ck'); if (!b.getAttribute('class')) b.removeAttribute('class'); } });
+  play('tick'); INP.ced();
+};
+document.addEventListener('click', e => {
+  const ln = e.target.closest && e.target.closest('#ced .ck-line'); if (!ln) return;
+  if (e.clientX - ln.getBoundingClientRect().left > 34) return;
+  e.preventDefault(); const on = ln.getAttribute('data-ck') !== '1'; ln.setAttribute('data-ck', on ? '1' : '0'); play(on ? 'on' : 'off'); INP.ced();
+});
+document.addEventListener('beforeinput', e => {
+  const ed = $('#ced'); if (!ed || e.inputType !== 'insertParagraph') return; const b = topBlock(ed);
+  if (!b || !b.classList || !b.classList.contains('ck-line')) return;
+  if (!b.textContent.replace(/​/g, '').trim()) { e.preventDefault(); b.classList.remove('ck-line'); b.removeAttribute('data-ck'); INP.ced(); }
+  else setTimeout(() => { const n = topBlock(ed); if (n && n !== b && n.classList.contains('ck-line')) { n.setAttribute('data-ck', '0'); INP.ced(); } }, 0);
+});
+INP.tcol = el => { const p = el.parentNode.querySelector('.pvc'); if (p) p.style.background = TXC(el.value); };
+CHG.tcol = el => {
+  const ed = $('#ced'); if (!ed) return; restoreSel(ed);
+  try { document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, TXC(el.value)); } catch (e) { }
+  play('tick'); INP.ced();
+};
+INP.ccol = el => { const p = el.parentNode.querySelector('.pvc'); if (p) p.style.background = CDC(el.value); };
+CHG.ccol = el => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (!f) return; f.c.color = CDC(el.value); save(); play('tick'); INP.ccol(el); };
+ACT.cardColor = el => {
+  const f = findCard(el.dataset.l, el.dataset.c); if (!f) return; f.c.color = el.dataset.v; save(); play('tick');
+  const p = $('.cmeta .pvc'); if (p) p.style.background = 'transparent';
+};
 ACT.cardUp = el => {
   const f = findCard(el.dataset.l, el.dataset.c); if (!f) return; const j = f.i + +el.dataset.s; if (j < 0 || j >= f.L.cards.length) return;
   const a = f.L.cards; const t = a[f.i]; a[f.i] = a[j]; a[j] = t; save(); play('tick'); toast(+el.dataset.s < 0 ? 'Spostata su' : 'Spostata giù');
