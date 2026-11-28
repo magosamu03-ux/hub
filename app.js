@@ -97,7 +97,7 @@ function seed() {
 
 /* ---------- Stato dell'interfaccia ---------- */
 const ACT = {}, INP = {}, CHG = {}, SCR = {};
-const V = { tab: 'oggi', casaMode: 'oggi', lavMode: 'open', calY: new Date().getFullYear(), calM: new Date().getMonth(), calSel: today(), stRange: 7, stSel: null, regTab: 'due', wxDay: null, day: today(), wxLast: 0, wxBusy: false, rng: null, nCard: null, openAfter: null };
+const V = { tab: 'oggi', rtMode: 'oggi', casaMode: 'oggi', lavMode: 'open', calY: new Date().getFullYear(), calM: new Date().getMonth(), calSel: today(), stRange: 7, stSel: null, regTab: 'due', wxDay: null, day: today(), wxLast: 0, wxBusy: false, rng: null, nCard: null, openAfter: null };
 const TABS = [['note', 'Note', 'layout-kanban'], ['oggi', 'Oggi', 'layout-dashboard'], ['casa', 'Casa', 'home'], ['lavoro', 'Lavoro', 'briefcase'], ['agenda', 'Agenda', 'calendar'], ['storico', 'Storico', 'chart-bar']];
 
 /* ---------- Tema ---------- */
@@ -861,7 +861,7 @@ function cardPage(l, c) {
     '<input class="ctitle" id="ctitle" data-i="ctitle" value="' + esc(k.title) + '" maxlength="80" placeholder="Titolo" autocomplete="off">' +
     '<div class="fmt">' +
     '<div class="fr">' + B('bold', 'bold', 'Grassetto') + B('italic', 'italic', 'Corsivo') + B('underline', 'underline', 'Sottolineato') + B('strikeThrough', 'strikethrough', 'Barrato') + B('superscript', 'superscript', 'Apice') + B('subscript', 'subscript', 'Pedice') + B('removeFormat', 'clear-formatting', 'Pulisci formato') + B('undo', 'arrow-back-up', 'Annulla') + B('redo', 'arrow-forward-up', 'Ripeti') + '</div>' +
-    '<div class="fr nov"><span class="fl">Dimensione</span><button type="button" class="fb" data-a="fsz" data-s="-1" aria-label="Riduci"><i class="ti ti-minus"></i></button><span class="fsw"><button type="button" class="fsv" data-a="fszList" aria-label="Scegli la dimensione"><b id="fsv">12</b> pt <i class="ti ti-chevron-down"></i></button></span><button type="button" class="fb" data-a="fsz" data-s="1" aria-label="Aumenta"><i class="ti ti-plus"></i></button></div>' +
+    '<div class="fr nov"><span class="fl">Dimensione</span><span class="fsw"><button type="button" class="fsv" data-a="fszList" aria-label="Scegli la dimensione"><b id="fsv">12</b> pt <i class="ti ti-chevron-down"></i></button></span></div>' +
     '<div class="fr">' + B('formatBlock', 'h-2', 'Titolo grande', 'data-v="H2"') + B('formatBlock', 'h-3', 'Titolo medio', 'data-v="H3"') + B('formatBlock', 'blockquote', 'Citazione', 'data-v="BLOCKQUOTE"') + B('formatBlock', 'text-size', 'Testo normale', 'data-v="DIV"') + B('insertUnorderedList', 'list', 'Elenco puntato') + B('insertOrderedList', 'list-numbers', 'Elenco numerato') + '<button type="button" class="fb" data-a="ckList" aria-label="Caselle da spuntare"><i class="ti ti-checkbox"></i></button>' + B('indent', 'indent-increase', 'Rientro') + B('outdent', 'indent-decrease', 'Riduci rientro') + '</div>' +
     '<div class="fr">' + B('justifyLeft', 'align-left', 'A sinistra') + B('justifyCenter', 'align-center', 'Centrato') + B('justifyRight', 'align-right', 'A destra') + B('justifyFull', 'align-justified', 'Giustificato') + '</div>' +
     '<div class="fr"><span class="fl">Testo</span><span class="pvc" style="background:' + TXC(220) + '"></span><input type="range" class="hs ht" min="0" max="359" value="220" data-i="tcol" data-c="tcol" aria-label="Colore testo"><button type="button" class="fb tx" data-a="fmt" data-cmd="foreColor" data-v="auto">Auto</button></div>' +
@@ -1164,7 +1164,8 @@ function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   fetchWx(false); setTimeout(backupReminder, 2500);
   tick(); setInterval(tick, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); V.day = today(); tick(); fetchWx(false); render(true); if (S.settings.gclient && gReady()) gSync(false); } });
+  let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (hiddenAt && Date.now() - hiddenAt > 90000 && !LAY.length) { V.tab = 'oggi'; V.rtMode = 'oggi'; } if (!document.hidden) { applyTheme(); V.day = today(); tick(); fetchWx(false); render(true); if (S.settings.gclient && gReady()) gSync(false); } });
   window.addEventListener('beforeunload', saveNow);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
