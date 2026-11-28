@@ -885,7 +885,7 @@ function keepScroll() {
   [0, 30, 90, 200, 400].forEach(ms => setTimeout(() => els.forEach(x => { if (x[0].scrollTop !== x[1]) x[0].scrollTop = x[1]; }), ms));
 }
 document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.fmt button, .ptl button')) keepScroll(); }, true);
-document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.fmt button, .ptl button')) e.preventDefault(); }, true);
+document.addEventListener('mousedown', e => { const ed = $('#ced'); if (ed && document.activeElement === ed && e.target.closest && e.target.closest('.fmt button, .ptl button')) e.preventDefault(); }, true);
 /* copia/taglia: includi puntini, numeri e caselle */
 function copyText(frag) {
   const box = document.createElement('div'); box.appendChild(frag);
@@ -929,7 +929,8 @@ function applySize(pt) {
   else pend = pt;
   showPt();
 }
-ACT.fsz = el => { const ed = $('#ced'); if (!ed) return; applySize((pend != null ? pend : curPt()) + (+el.dataset.s)); play('tick'); };
+const noKb = fn => (el, e) => { const ed = $('#ced'), had = ed && document.activeElement === ed; fn(el, e); if (ed && !had) { ed.setAttribute('inputmode', 'none'); [0, 60, 200].forEach(ms => setTimeout(() => { if (document.activeElement === ed) ed.blur(); }, ms)); } };
+ACT.fsz = noKb(el => { const ed = $('#ced'); if (!ed) return; applySize((pend != null ? pend : curPt()) + (+el.dataset.s)); play('tick'); });
 function closePtl() { const o = $('.ptl'); if (o) o.remove(); }
 ACT.fszList = el => {
   if ($('.ptl')) { closePtl(); return; }
@@ -938,7 +939,7 @@ ACT.fszList = el => {
   const d = document.createElement('div'); d.className = 'ptl'; d.innerHTML = h; w.appendChild(d);
   const on = d.querySelector('.on'); if (on) d.scrollTop = on.offsetTop - d.clientHeight / 2 + 20; play('click');
 };
-ACT.fszSet = el => { applySize(+el.dataset.v); closePtl(); play('tick'); };
+ACT.fszSet = noKb(el => { applySize(+el.dataset.v); closePtl(); play('tick'); });
 document.addEventListener('click', e => { if (!e.target.closest('.fsw')) closePtl(); });
 function startPend() {
   if (pend == null) return; const ed = $('#ced'), s = window.getSelection(); if (!ed || !s.rangeCount || !ed.contains(s.anchorNode)) return;
