@@ -176,3 +176,12 @@ body.d .ncard:not([style]){color:var(--tx)}
 .ced .ck-line:before{content:'';position:absolute;left:2px;top:.2em;width:20px;height:20px;border:2px solid var(--lb);border-radius:5px;box-sizing:border-box}
 .ced .ck-line[data-ck="1"]:before{background:var(--a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 10.5l3.5 3.5 7.5-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;border-color:var(--a)}
 .ced .ck-line[data-ck="1"]{text-decoration:line-through;opacity:.65}
+
+.fr.nov{overflow:visible}
+.fsw{position:relative;flex:0 0 auto}
+.fsv{height:36px;min-width:84px;border-radius:10px;border:1.5px solid var(--bd);background:transparent;color:var(--tx);font-size:15px;cursor:pointer;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.fsv b{font-size:18px}
+.ptl{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:20;width:110px;max-height:250px;overflow-y:auto;background:var(--card);border:1.5px solid var(--bd);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:6px;-webkit-overflow-scrolling:touch}
+.po{display:flex;width:100%;justify-content:space-between;align-items:center;padding:10px 12px;border:0;background:transparent;color:var(--tx);font-size:18px;border-radius:14px;cursor:pointer}
+.po.on{color:var(--a);font-weight:700}
+.ptl{background:#f4f7fb}body.d .ptl{background:#1c2430}

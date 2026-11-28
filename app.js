@@ -819,7 +819,8 @@ function saveNewCard(f) {
 /* ---- editor della scheda ---- */
 let nSel = null;
 function curPt() { const ed = $('#ced'); if (!ed) return 12; let n = nSel ? nSel.startContainer : null; if (!n || !ed.contains(n)) n = ed; if (n.nodeType === 3) n = n.parentElement; return Math.round(parseFloat(getComputedStyle(n).fontSize) * 0.75); }
-function showPt() { const v = $('#fsv'); if (v) v.textContent = curPt(); }
+let pend = null;   /* dimensione scelta senza testo selezionato: vale per quello che scrivi dopo */
+function showPt() { const v = $('#fsv'); if (v) v.textContent = pend != null ? pend : curPt(); }
 document.addEventListener('selectionchange', () => { const ed = $('#ced'); const s = window.getSelection(); if (ed && s.rangeCount && ed.contains(s.anchorNode)) { nSel = s.getRangeAt(0).cloneRange(); showPt(); } });
 document.addEventListener('mousedown', e => { if (e.target.closest('.fmt button')) e.preventDefault(); });
 function cardPage(l, c) {
@@ -830,7 +831,7 @@ function cardPage(l, c) {
     '<input class="ctitle" id="ctitle" data-i="ctitle" value="' + esc(k.title) + '" maxlength="80" placeholder="Titolo" autocomplete="off">' +
     '<div class="fmt">' +
     '<div class="fr">' + B('bold', 'bold', 'Grassetto') + B('italic', 'italic', 'Corsivo') + B('underline', 'underline', 'Sottolineato') + B('strikeThrough', 'strikethrough', 'Barrato') + B('superscript', 'superscript', 'Apice') + B('subscript', 'subscript', 'Pedice') + B('removeFormat', 'clear-formatting', 'Pulisci formato') + B('undo', 'arrow-back-up', 'Annulla') + B('redo', 'arrow-forward-up', 'Ripeti') + '</div>' +
-    '<div class="fr"><span class="fl">Dimensione</span><button type="button" class="fb" data-a="fsz" data-s="-1" aria-label="Riduci"><i class="ti ti-minus"></i></button><span class="fsv"><b id="fsv">12</b> pt</span><button type="button" class="fb" data-a="fsz" data-s="1" aria-label="Aumenta"><i class="ti ti-plus"></i></button></div>' +
+    '<div class="fr nov"><span class="fl">Dimensione</span><button type="button" class="fb" data-a="fsz" data-s="-1" aria-label="Riduci"><i class="ti ti-minus"></i></button><span class="fsw"><button type="button" class="fsv" data-a="fszList" aria-label="Scegli la dimensione"><b id="fsv">12</b> pt <i class="ti ti-chevron-down"></i></button></span><button type="button" class="fb" data-a="fsz" data-s="1" aria-label="Aumenta"><i class="ti ti-plus"></i></button></div>' +
     '<div class="fr">' + B('formatBlock', 'h-2', 'Titolo grande', 'data-v="H2"') + B('formatBlock', 'h-3', 'Titolo medio', 'data-v="H3"') + B('formatBlock', 'blockquote', 'Citazione', 'data-v="BLOCKQUOTE"') + B('formatBlock', 'text-size', 'Testo normale', 'data-v="DIV"') + B('insertUnorderedList', 'list', 'Elenco puntato') + B('insertOrderedList', 'list-numbers', 'Elenco numerato') + '<button type="button" class="fb" data-a="ckList" aria-label="Caselle da spuntare"><i class="ti ti-checkbox"></i></button>' + B('indent', 'indent-increase', 'Rientro') + B('outdent', 'indent-decrease', 'Riduci rientro') + '</div>' +
     '<div class="fr">' + B('justifyLeft', 'align-left', 'A sinistra') + B('justifyCenter', 'align-center', 'Centrato') + B('justifyRight', 'align-right', 'A destra') + B('justifyFull', 'align-justified', 'Giustificato') + '</div>' +
     '<div class="fr"><span class="fl">Testo</span><span class="pvc" style="background:' + TXC(220) + '"></span><input type="range" class="hs ht" min="0" max="359" value="220" data-i="tcol" data-c="tcol" aria-label="Colore testo"><button type="button" class="fb tx" data-a="fmt" data-cmd="foreColor" data-v="auto">Auto</button></div>' +
@@ -879,10 +880,32 @@ function setPt(ed, pt) {
   });
   const nr = document.createRange(); nr.setStart(first, 0); nr.setEnd(last, last.childNodes.length); s.removeAllRanges(); s.addRange(nr); nSel = nr.cloneRange();
 }
-ACT.fsz = el => {
-  const ed = $('#ced'); if (!ed) return; restoreSel(ed);
-  const pt = Math.max(6, Math.min(96, curPt() + (+el.dataset.s))); setPt(ed, pt); play('tick'); INP.ced(); showPt();
+function applySize(pt) {
+  const ed = $('#ced'); if (!ed) return; pt = Math.max(6, Math.min(96, Math.round(pt)));
+  if (nSel && !nSel.collapsed && ed.contains(nSel.startContainer)) { restoreSel(ed); setPt(ed, pt); pend = null; INP.ced(); }
+  else pend = pt;
+  showPt();
+}
+ACT.fsz = el => { const ed = $('#ced'); if (!ed) return; applySize((pend != null ? pend : curPt()) + (+el.dataset.s)); play('tick'); };
+function closePtl() { const o = $('.ptl'); if (o) o.remove(); }
+ACT.fszList = el => {
+  if ($('.ptl')) { closePtl(); return; }
+  const cur = pend != null ? pend : curPt(), w = el.parentNode; let h = '';
+  for (let p = 6; p <= 96; p++) h += '<button type="button" class="po' + (p === cur ? ' on' : '') + '" data-a="fszSet" data-v="' + p + '">' + p + (p === cur ? '<i class="ti ti-check"></i>' : '') + '</button>';
+  const d = document.createElement('div'); d.className = 'ptl'; d.innerHTML = h; w.appendChild(d);
+  const on = d.querySelector('.on'); if (on) d.scrollTop = on.offsetTop - d.clientHeight / 2 + 20; play('click');
 };
+ACT.fszSet = el => { applySize(+el.dataset.v); closePtl(); play('tick'); };
+document.addEventListener('click', e => { if (!e.target.closest('.fsw')) closePtl(); });
+function startPend() {
+  if (pend == null) return; const ed = $('#ced'), s = window.getSelection(); if (!ed || !s.rangeCount || !ed.contains(s.anchorNode)) return;
+  const r = s.getRangeAt(0); if (!r.collapsed) return; nSel = r.cloneRange();
+  if (curPt() === pend) { pend = null; return; }
+  const sp = document.createElement('span'); sp.style.fontSize = pend + 'pt'; sp.textContent = '​'; r.insertNode(sp);
+  const nr = document.createRange(); nr.setStart(sp.firstChild, 1); nr.collapse(true); s.removeAllRanges(); s.addRange(nr); nSel = nr.cloneRange(); pend = null;
+}
+document.addEventListener('beforeinput', e => { if (pend != null && /^insert(Text|Replacement|Composition|FromComposition)/.test(e.inputType)) startPend(); });
+document.addEventListener('compositionstart', () => startPend());
 /* caselle quadrate da spuntare */
 function topBlock(ed) { const s = window.getSelection(); let n = s.anchorNode; if (!n || !ed.contains(n)) return null; if (n.nodeType === 3) n = n.parentNode; while (n && n !== ed && n.parentNode !== ed) n = n.parentNode; return n && n !== ed ? n : null; }
 ACT.ckList = () => {
