@@ -855,7 +855,8 @@ function flushCard(r) {
 function curCard() { const L = LAY[LAY.length - 1]; return L && L.card; }
 INP.ced = () => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (f) { f.c.html = cleanHtml($('#ced').innerHTML); save(); } };
 INP.ctitle = el => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (f) { f.c.title = el.value; save(); } };
-function restoreSel(ed) { if (document.activeElement !== ed) { ed.focus(); if (nSel) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(nSel); } } }
+/* ripristina la selezione SENZA dare il focus: così la tastiera non si apre */
+function restoreSel(ed) { if (document.activeElement !== ed) ed.setAttribute('inputmode', 'none'); if (nSel && ed.contains(nSel.startContainer)) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(nSel); } }
 ACT.fmt = el => {
   const ed = $('#ced'); if (!ed) return; restoreSel(ed);
   let v = el.dataset.v || null; if (v === 'auto') v = getComputedStyle(ed).color;
@@ -900,6 +901,7 @@ document.addEventListener('click', e => {
   if (e.clientX - ln.getBoundingClientRect().left > 34) return;
   e.preventDefault(); const on = ln.getAttribute('data-ck') !== '1'; ln.setAttribute('data-ck', on ? '1' : '0'); play(on ? 'on' : 'off'); INP.ced();
 });
+document.addEventListener('pointerdown', e => { const ed = e.target.closest && e.target.closest('#ced'); if (ed) ed.removeAttribute('inputmode'); }, true);
 document.addEventListener('beforeinput', e => {
   const ed = $('#ced'); if (!ed || e.inputType !== 'insertParagraph') return; const b = topBlock(ed);
   if (!b || !b.classList || !b.classList.contains('ck-line')) return;
