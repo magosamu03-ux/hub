@@ -21,6 +21,9 @@ const MESI_S = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', '
 const DOW = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
 const DOWL = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
 const slotLabel = i => pad(i * 2) + '–' + pad(i * 2 + 2);
+function slotsOf(it) { return it.slots && it.slots.length ? it.slots.map(Number).sort((a, b) => a - b) : (it.slot != null && it.slot !== '' ? [+it.slot] : []); }
+function slotRanges(it) { const r = []; slotsOf(it).forEach(x => { const l = r[r.length - 1]; if (l && x === l[1] + 1) l[1] = x; else if (!l || x > l[1]) r.push([x, x]); }); return r; }
+const rangeLabel = r => pad(r[0] * 2) + '–' + pad(r[1] * 2 + 2);
 const fmtDay = d => { const x = pdate(d); return DOW[x.getDay()] + ' ' + x.getDate() + ' ' + MESI_S[x.getMonth()]; };
 const fmtDayLong = d => { const x = pdate(d); return DOWL[x.getDay()] + ' ' + x.getDate() + ' ' + MESI[x.getMonth()]; };
 const hm = ts => { const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
@@ -98,8 +101,24 @@ const V = { tab: 'oggi', casaMode: 'oggi', lavMode: 'open', calY: new Date().get
 const TABS = [['note', 'Note', 'layout-kanban'], ['oggi', 'Oggi', 'layout-dashboard'], ['casa', 'Casa', 'home'], ['lavoro', 'Lavoro', 'briefcase'], ['agenda', 'Agenda', 'calendar'], ['storico', 'Storico', 'chart-bar']];
 
 /* ---------- Tema ---------- */
+/* colore automatico: dipende da ora del giorno e meteo di oggi */
+function autoHue() {
+  const hr = new Date().getHours(), cur = S.wx && S.wx.data && S.wx.data.current, c = cur ? cur.weather_code : null;
+  const night = cur && cur.is_day === 0 ? true : (hr >= 21 || hr < 6);
+  if (night) return 250;
+  if (c != null) {
+    if (c >= 95) return 275;
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 185;
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return 230;
+    if (c === 45 || c === 48 || c === 3) return 215;
+    if (c === 2) return 195;
+  }
+  if (hr < 9 || hr >= 18) return 18;
+  return 42;
+}
+const curHue = () => S.settings.hueAuto === false ? S.settings.hue : autoHue();
 function applyTheme() {
-  const s = S.settings, d = s.dark, h = s.hue, b = document.body;
+  const s = S.settings, d = s.dark, h = curHue(), b = document.body;
   b.classList.toggle('d', !!d);
   b.style.setProperty('--a', 'hsl(' + h + ',70%,' + (d ? 58 : 50) + '%)');
   const l = d ? 'hsl(' + h + ',80%,78%)' : 'hsl(' + h + ',75%,22%)';
@@ -176,7 +195,7 @@ const icb = (a, ic, label, extra) => '<button class="ic" data-a="' + a + '" aria
 const chip = (a, on, label, extra) => '<button class="chip' + (on ? ' on' : '') + '" data-a="' + a + '" ' + (extra || '') + '>' + label + '</button>';
 const hdr = (sm, t, right) => '<div class="h"><div><small>' + sm + '</small><b>' + t + '</b></div><div class="hr">' + (right || '') + '</div></div>';
 const opts = (list, sel) => list.map(o => '<option value="' + o[0] + '"' + (String(o[0]) === String(sel) ? ' selected' : '') + '>' + o[1] + '</option>').join('');
-const val = (f, n) => f.elements[n] ? f.elements[n].value : '';
+const val = (f, n) => n === 'slot' ? (checked(f, 'slots')[0] === undefined ? '' : checked(f, 'slots').map(Number).sort((a, b) => a - b)[0] + '') : (f.elements[n] ? f.elements[n].value : '');
 const checked = (f, n) => $$('[name="' + n + '"]:checked', f).map(x => x.value);
 function syncForms(root) {
   $$('[data-when]', root).forEach(el => {
@@ -305,16 +324,18 @@ function computeNotices(fromD, toD) {
   const out = [], seen = {};
   const push = (key, title, at, type, id, extra) => { if (seen[key]) return; seen[key] = 1; out.push(Object.assign({ key, title, at, type, id }, extra || {})); };
   for (const it of S.items) {
-    if (it.slot == null || it.slot === '') continue;
+    const rngs = slotRanges(it); if (!rngs.length) continue;
     const rem = (it.rem && it.rem.length) ? it.rem : [0], freq = it.freq || 0;
     for (let D = addDays(fromD, -8); D <= addDays(toD, 8); D = addDays(D, 1)) {
       if (!planned(it, D) && !(it.rec && stat(it, D).late && D === today())) continue;
       for (const r of rem) {
         const fd = addDays(D, -r); if (fd < fromD || fd > toD) continue;
-        const s0 = slotStart(it.slot), cnt = freq ? Math.max(1, Math.floor((S.settings.mid ? 2 : 2) / freq)) : 1;
-        for (let k = 0; k < Math.max(1, (freq && freq < 2) ? 2 : 1); k++) {
-          push(it.id + '@' + D + '#' + r + '.' + k, it.title, atTs(fd, s0 + (freq ? k * freq : 0), 0), it.type, it.id, { occ: D, r: r });
-        }
+        rngs.forEach((rg, ri) => {
+          const s0 = slotStart(rg[0]), end = (rg[1] + 1) * 2, n = freq ? Math.max(2, end - s0) : 1;
+          for (let k = 0; k < (freq ? n : 1); k++) {
+            push(it.id + '@' + D + '#' + r + '.' + k + (ri ? 'r' + ri : ''), it.title, atTs(fd, s0 + (freq ? k * freq : 0), 0), it.type, it.id, { occ: D, r: r });
+          }
+        });
       }
     }
   }
@@ -351,7 +372,7 @@ function rowHtml(x, cat, date, sub) {
   else if (st.late) tag.push('<span class="tg late">in ritardo</span>');
   else if (it.type === 'lavoro' && it.due) tag.push('<span class="tg">' + dueLabel(it.due, date) + '</span>');
   else if (it.rec && it.rec.k !== 'daily') tag.push('<span class="tg">' + esc(ruleText(it.rec)) + '</span>');
-  if (it.slot != null && it.slot !== '' && it.type !== 'lavoro') tag.push('<span class="tg">' + slotLabel(+it.slot) + '</span>');
+  if (it.type !== 'lavoro' && slotRanges(it).length) tag.push('<span class="tg">' + slotRanges(it).map(rangeLabel).join(' · ') + '</span>');
   if (it.type === 'lavoro') tag.push('<span class="tg p-' + it.prio + '">' + it.prio + '</span>');
   const sb = it.room ? '<small>' + esc(it.room) + '</small>' : '';
   const skBtn = st.done ? '' : '<button class="mini" data-a="skip" data-id="' + it.id + '" data-d="' + date + '" aria-label="' + (st.skipped ? 'Annulla salto' : 'Salta') + '"><i class="ti ti-' + (st.skipped ? 'arrow-back-up' : 'player-skip-forward') + '"></i></button>';
@@ -514,7 +535,7 @@ function itemForm(it, type) {
     (type === 'casa' ? '<label>Stanza o zona (facoltativo)<input name="room" value="' + esc(it.room || '') + '" maxlength="30" placeholder="Es. cucina"></label>' : '') +
     (!isL ? '' : '') +
     (type !== 'casa' && !isL ? '' : '') +
-    '<label>Fascia oraria dell\'avviso<select name="slot">' + opts(SLOT_OPTS, it.slot == null ? '' : it.slot) + '</select></label>' +
+    '<div class="field"><span class="fl">Fasce orarie dell\'avviso (puoi sceglierne più di una: quelle vicine si uniscono)</span><div class="days wrap">' + Array.from({ length: 12 }, (_, i) => '<label class="dbx w"><input type="checkbox" name="slots" value="' + i + '"' + (slotsOf(it).indexOf(i) > -1 ? ' checked' : '') + '><span>' + slotLabel(i) + '</span></label>').join('') + '</div></div>' +
     '<div class="field" data-when="slot=*"><span class="fl">Quando avvisarmi</span><div class="days wrap">' + [[0, 'Il giorno stesso'], [1, '1 giorno prima'], [2, '2 giorni prima'], [7, '1 settimana prima']].map(o => '<label class="dbx w"><input type="checkbox" name="rem" value="' + o[0] + '"' + (rem.indexOf(o[0]) > -1 ? ' checked' : '') + '><span>' + o[1] + '</span></label>').join('') + '</div></div>' +
     '<label data-when="slot=*">Frequenza dentro la fascia<select name="freq">' + opts([[0, 'Una volta sola'], [1, 'Ogni ora'], ['2', 'Una sola volta (fascia di 2 ore)']].slice(0, 2), it.freq || 0) + '</select></label>' +
     '<div class="btns">' + (it.id ? '<button type="button" class="btn danger" data-a="delItem" data-id="' + it.id + '"><i class="ti ti-trash"></i> Elimina</button>' : '') + '<button type="submit" class="btn pri"><i class="ti ti-check"></i> Salva</button></div></form>';
@@ -530,8 +551,8 @@ function saveItem(f) {
   else if (rk === 'week') { const ds = checked(f, 'days').map(Number); if (!ds.length) { toast('Scegli almeno un giorno'); return false; } rec = { k: 'week', days: ds }; }
   else if (rk === 'every') rec = { k: 'every', n: Math.max(2, +val(f, 'n') || 2) };
   else if (rk === 'month') rec = { k: 'month', day: Math.min(31, Math.max(1, +val(f, 'mday') || 1)) };
-  const slotV = val(f, 'slot'), slot = slotV === '' ? null : +slotV;
-  const rem = checked(f, 'rem').map(Number); const data = { title, rec, slot, rem: slot == null ? [0] : (rem.length ? rem : [0]), freq: +val(f, 'freq') || 0 };
+  const slots = checked(f, 'slots').map(Number).sort((a, b) => a - b), slot = slots.length ? slots[0] : null;
+  const rem = checked(f, 'rem').map(Number); const data = { title, rec, slot, slots, rem: slot == null ? [0] : (rem.length ? rem : [0]), freq: +val(f, 'freq') || 0 };
   if (type === 'lavoro') { data.due = rec ? null : (val(f, 'due') || null); data.prio = val(f, 'prio') || 'media'; data.status = val(f, 'status') || 'todo'; }
   if (type === 'casa') data.room = val(f, 'room').trim();
   let it; if (id) { it = S.items.find(x => x.id === id); Object.assign(it, data); if (it.rec) it.doneAt = null; } else { it = mkItem(type, title, rec, data); S.items.push(it); }
@@ -638,7 +659,7 @@ async function fetchWx(force) {
     const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset&timezone=auto&forecast_days=7';
     const r = await fetch(u); if (!r.ok) throw 0; S.wx = { at: Date.now(), data: await r.json() }; save(); V.wxErr = false;
   } catch (e) { V.wxErr = true; if (force) toast('Meteo non raggiungibile: mostro l\'ultimo salvato'); }
-  V.wxBusy = false; repaint();
+  V.wxBusy = false; if (S.settings.hueAuto !== false) applyTheme(); repaint();
 }
 function bestSlot(w, D) {
   const hs = hoursOf(w, D); let best = null;
@@ -856,6 +877,28 @@ function flushCard(r) {
 function curCard() { const L = LAY[LAY.length - 1]; return L && L.card; }
 INP.ced = () => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (f) { f.c.html = cleanHtml($('#ced').innerHTML); save(); } };
 INP.ctitle = el => { const r = curCard(); if (!r) return; const f = findCard(r.l, r.c); if (f) { f.c.title = el.value; save(); } };
+/* i tasti della barra non tolgono il focus né spostano lo scorrimento */
+function keepScroll() {
+  const ed = $('#ced'); if (!ed) return; const els = [];
+  for (let n = ed.parentNode; n; n = n.parentNode) if (n.nodeType === 1 && n.scrollHeight > n.clientHeight) els.push([n, n.scrollTop]);
+  const se = document.scrollingElement; if (se && !els.some(x => x[0] === se)) els.push([se, se.scrollTop]);
+  [0, 30, 90, 200, 400].forEach(ms => setTimeout(() => els.forEach(x => { if (x[0].scrollTop !== x[1]) x[0].scrollTop = x[1]; }), ms));
+}
+document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.fmt button, .ptl button')) keepScroll(); }, true);
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('.fmt button, .ptl button')) e.preventDefault(); }, true);
+/* copia/taglia: includi puntini, numeri e caselle */
+function copyText(frag) {
+  const box = document.createElement('div'); box.appendChild(frag);
+  box.querySelectorAll('ul,ol').forEach(l => { let i = 0; Array.from(l.children).forEach(li => { if (li.tagName !== 'LI') return; i++; li.insertBefore(document.createTextNode(l.tagName === 'OL' ? i + '. ' : '• '), li.firstChild); }); });
+  box.querySelectorAll('[data-ck]').forEach(b => b.insertBefore(document.createTextNode(b.getAttribute('data-ck') === '1' ? '☑ ' : '☐ '), b.firstChild));
+  const hold = document.createElement('div'); hold.style.cssText = 'position:fixed;left:-9999px;top:0;white-space:pre-wrap;width:600px'; hold.appendChild(box); document.body.appendChild(hold);
+  const t = hold.innerText.replace(/\u200b/g, ''); hold.remove(); return t;
+}
+['copy', 'cut'].forEach(ev => document.addEventListener(ev, e => {
+  const ed = $('#ced'), s = window.getSelection(); if (!ed || !s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode) || !e.clipboardData) return;
+  const t = copyText(s.getRangeAt(0).cloneContents()); e.clipboardData.setData('text/plain', t); e.preventDefault();
+  if (ev === 'cut') { document.execCommand('delete'); INP.ced(); }
+}));
 /* ripristina la selezione SENZA dare il focus: così la tastiera non si apre */
 function restoreSel(ed) { if (document.activeElement !== ed) ed.setAttribute('inputmode', 'none'); if (nSel && ed.contains(nSel.startContainer)) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(nSel); } }
 ACT.fmt = el => {
@@ -1050,7 +1093,7 @@ function settingsHtml() {
     sw('setDark', s.dark, 'Tema scuro') + sw('setSound', s.sound, 'Suoni al tocco') +
     '<div class="sr"><span>Volume</span><input type="range" min="0" max="100" value="' + s.vol + '" data-i="vol" id="vol" aria-label="Volume"></div>' +
     '<div class="sr"><span>Gravità suoni</span><input type="range" min="60" max="150" value="' + (s.pitch || 100) + '" data-i="pitch" data-c="pitch" aria-label="Gravità suoni"></div>' +
-    '<div class="sr"><span>Colore</span><input type="range" min="0" max="360" value="' + s.hue + '" data-i="hue" id="hue" aria-label="Colore"></div>' +
+    '<div class="sr"><span>Colore</span><input type="range" min="0" max="360" value="' + curHue() + '" data-i="hue" id="hue" aria-label="Colore"><button class="btn sm' + (s.hueAuto === false ? '' : ' pri') + '" data-a="hueAuto" id="hueAuto" title="Torna al colore automatico di ora e meteo"><i class="ti ti-refresh"></i> Auto</button></div>' +
     '<div class="sec">Avvisi</div>' + sw('setMid', s.mid, 'Avviso a metà fascia (non all\'inizio)') +
     '<div class="sr"><span>Notifiche del telefono</span><button class="btn sm" data-a="notifAsk">' + notifLabel() + '</button></div>' +
     '<div class="sr"><span>Insisti mentre l\'app è aperta</span><select data-c="nag">' + opts([[0, 'Mai'], [10, 'Ogni 10 min'], [30, 'Ogni 30 min'], [60, 'Ogni ora']], s.nag == null ? 30 : s.nag) + '</select></div>' +
@@ -1070,7 +1113,9 @@ ACT.snd = el => play(el.dataset.s);
 INP.vol = el => { S.settings.vol = +el.value; save(); };
 INP.pitch = el => { S.settings.pitch = +el.value; save(); };
 CHG.pitch = () => play('nav');
-INP.hue = el => { S.settings.hue = +el.value; applyTheme(); save(); };
+INP.hue = el => { S.settings.hue = +el.value; S.settings.hueAuto = false; applyTheme(); const b = $('#hueAuto'); if (b) b.classList.remove('pri'); save(); };
+ACT.hueAuto = () => { S.settings.hueAuto = true; applyTheme(); const r = $('#hue'); if (r) r.value = autoHue(); const b = $('#hueAuto'); if (b) b.classList.add('pri'); save(); play('tick'); toast('Colore automatico: ora e meteo'); };
+setInterval(() => { if (S.settings.hueAuto !== false) applyTheme(); }, 600000);
 CHG.nag = el => { S.settings.nag = +el.value; save(); };
 ACT.notifAsk = async () => { if (!('Notification' in window)) { toast('Questo telefono non le permette qui'); return; } try { await Notification.requestPermission(); } catch (e) { } LAY.forEach(paintLayer); };
 ACT.bkExport = () => { const o = JSON.parse(JSON.stringify(S)); delete o.wx; o.settings.gclient = S.settings.gclient; download('hub-backup-' + today() + '.json', JSON.stringify(o)); S.settings.lastBackup = today(); save(); toast('Backup salvato nei Download'); LAY.forEach(paintLayer); };
@@ -1109,7 +1154,7 @@ function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   fetchWx(false); setTimeout(backupReminder, 2500);
   tick(); setInterval(tick, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { V.day = today(); tick(); fetchWx(false); render(true); if (S.settings.gclient && gReady()) gSync(false); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { applyTheme(); V.day = today(); tick(); fetchWx(false); render(true); if (S.settings.gclient && gReady()) gSync(false); } });
   window.addEventListener('beforeunload', saveNow);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
