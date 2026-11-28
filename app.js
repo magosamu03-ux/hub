@@ -383,6 +383,15 @@ function listHtml(arr, cat, date, empty) {
   return arr.map(x => rowHtml(x, cat, date)).join('');
 }
 function bar(n, t) { return '<div class="bar"><i style="width:' + (t ? Math.round(n / t * 100) : 0) + '%"></i></div>'; }
+function weekRoutines(D) {
+  const dw = pdate(D).getDay(), mon = addDays(D, -((dw + 6) % 7)); let h = '';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(mon, i), arr = todayItems('routine', d);
+    h += '<div class="wkd' + (d === D ? ' now' : '') + '">' + fmtDayLong(d) + (d === D ? ' · oggi' : '') + '</div>' + (arr.length ? listHtml(arr, 'routine', d, '') : '<div class="empty sm">Nessuna routine</div>');
+  }
+  return h;
+}
+ACT.rtMode = el => { V.rtMode = el.dataset.m; play('nav'); render(true); };
 function viewOggi() {
   const D = V.day, rt = todayItems('routine', D), ca = todayItems('casa', D), la = todayItems('lavoro', D).filter(x => x.st.done ? true : (x.it.due ? x.it.due <= D : true) || x.it.status === 'doing');
   const c = a => a.filter(x => x.st.done).length, nt = a => a.filter(x => !x.st.skipped).length;
@@ -391,7 +400,7 @@ function viewOggi() {
   const d = pdate(D), g = new Date().getHours(); const sal = g < 6 ? 'Buonanotte' : g < 13 ? 'Buongiorno' : g < 18 ? 'Buon pomeriggio' : 'Buonasera';
   return '<div class="scr-in">' + hdr(fmtDayLong(D), sal, icb('settings', 'settings', 'Impostazioni')) +
     wxHeroHtml() +
-    '<div class="sec">Routine di oggi</div><div class="g">' + listHtml(rt, 'routine', D, 'Nessuna routine. Aggiungila con + qui sotto.') + '<button class="add" data-a="newItem" data-t="routine"><i class="ti ti-plus"></i> Nuova routine</button></div>' +
+    '<div class="sec">' + (V.rtMode === 'sett' ? 'Routine della settimana' : 'Routine di oggi') + '</div><div class="chips">' + chip('rtMode', V.rtMode !== 'sett', 'Oggi', 'data-m="oggi"') + chip('rtMode', V.rtMode === 'sett', 'Settimana', 'data-m="sett"') + '</div><div class="g">' + (V.rtMode === 'sett' ? weekRoutines(D) : listHtml(rt, 'routine', D, 'Nessuna routine. Aggiungila con + qui sotto.')) + '<button class="add" data-a="newItem" data-t="routine"><i class="ti ti-plus"></i> Nuova routine</button></div>' +
     '<div class="two"><div class="g mini-c" data-a="goto" data-t="casa"><small>Casa</small><div class="big2">' + c(ca) + '/' + nt(ca) + '</div>' + bar(c(ca), nt(ca)) + (late ? '<small class="lt">' + late + ' in ritardo</small>' : '') + '</div>' +
     '<div class="g mini-c" data-a="goto" data-t="lavoro"><small>Lavoro</small><div class="big2">' + c(la) + '/' + nt(la) + '</div>' + bar(c(la), nt(la)) + '</div></div>' +
     '<div class="g row" data-a="regOpen"><i class="ti ti-bell big3"></i><div class="tt">Registro avvisi<small>' + (n.due ? n.due + ' da gestire' : 'niente da gestire') + ' · ' + n.soon + ' in arrivo</small></div><i class="ti ti-chevron-right"></i></div>' +

@@ -185,3 +185,5 @@ body.d .ncard:not([style]){color:var(--tx)}
 .po{display:flex;width:100%;justify-content:space-between;align-items:center;padding:10px 12px;border:0;background:transparent;color:var(--tx);font-size:18px;border-radius:14px;cursor:pointer}
 .po.on{color:var(--a);font-weight:700}
 .ptl{background:#f4f7fb}body.d .ptl{background:#1c2430}
+
+.wkd{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--lb);padding:12px 4px 4px}.wkd.now{color:var(--a)}.empty.sm{padding:4px 4px 8px;font-size:13px}
