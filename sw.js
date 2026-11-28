@@ -1,5 +1,5 @@
 /* Il mio Hub — service worker: fa funzionare l'app anche senza rete */
-const VER = 'hub-v3';
+const VER = 'hub-v4';
 const CORE = ['./', './index.html', './app.js', './style.css', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
