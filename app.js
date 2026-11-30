@@ -376,7 +376,7 @@ function rowHtml(x, cat, date, sub) {
   if (it.type === 'lavoro') tag.push('<span class="tg p-' + it.prio + '">' + it.prio + '</span>');
   const sb = it.room ? '<small>' + esc(it.room) + '</small>' : '';
   const skBtn = st.done ? '' : '<button class="mini" data-a="skip" data-id="' + it.id + '" data-d="' + date + '" aria-label="' + (st.skipped ? 'Annulla salto' : 'Salta') + '"><i class="ti ti-' + (st.skipped ? 'arrow-back-up' : 'player-skip-forward') + '"></i></button>';
-  return '<div class="row' + (st.done ? ' done' : '') + (st.skipped ? ' skipped' : '') + '" data-a="tg" data-id="' + it.id + '" data-d="' + date + '" data-cat="' + cat + '"><div class="ck"><i class="ti ti-' + (st.skipped ? 'player-skip-forward' : 'check') + '"></i></div><div class="tt">' + esc(it.title) + sb + '</div><div class="tgs">' + tag.join('') + '</div>' + skBtn + '<button class="mini" data-a="editItem" data-id="' + it.id + '" aria-label="Modifica"><i class="ti ti-dots"></i></button></div>';
+  return '<div class="row' + (st.done ? ' done' : '') + (st.skipped ? ' skipped' : '') + '" data-a="tg" data-id="' + it.id + '" data-d="' + date + '" data-cat="' + cat + '"><div class="ck"><i class="ti ti-' + (st.skipped ? 'player-skip-forward' : 'check') + '"></i></div><div class="tt"><span class="tl">' + esc(it.title) + '</span>' + sb + '<div class="tgs">' + tag.join('') + '</div></div>' + skBtn + '<button class="mini" data-a="editItem" data-id="' + it.id + '" aria-label="Modifica"><i class="ti ti-dots"></i></button></div>';
 }
 function listHtml(arr, cat, date, empty) {
   if (!arr.length) return '<div class="empty">' + empty + '</div>';
@@ -478,7 +478,7 @@ function viewStorico() {
   const catRow = k => '<div class="cr"><span>' + CATN[k] + '</span><b>' + ds.cats[k][0] + '/' + ds.cats[k][1] + '</b>' + (ds.cats[k][2] ? '<em class="skn">' + ds.cats[k][2] + (ds.cats[k][2] === 1 ? ' saltata' : ' saltate') + '</em>' : '') + '</div>';
   return '<div class="scr-in">' + hdr(days === 7 ? 'Ultimi 7 giorni' : 'Ultimi 30 giorni', 'Storico') +
     '<div class="chips">' + chip('stRange', V.stRange === 7, '7 giorni', 'data-r="7"') + chip('stRange', V.stRange === 'm', '30 giorni', 'data-r="m"') + '</div>' +
-    '<div class="g"><div class="bars">' + bars + '</div><div class="stsum"><span>Completati ' + tot[0] + ' su ' + tot[1] + (tot[2] ? ' · ' + tot[2] + ' saltate' : '') + '</span><span>Serie: ' + streak + ' g</span></div></div>' +
+    '<div class="g"><div class="bars">' + bars + '</div><div class="stsum"><span>Completati ' + (sel === t ? 'oggi' : DOW[pdate(sel).getDay()] + ' ' + pdate(sel).getDate()) + ': ' + ds.d + ' su ' + ds.n + (ds.sk ? ' · ' + ds.sk + (ds.sk === 1 ? ' saltata' : ' saltate') : '') + '</span><span>Serie: ' + streak + ' g</span></div></div>' +
     '<div class="g"><div class="prow"><span class="lb">' + fmtDayLong(sel) + '</span><b>' + (ds.pct == null ? '—' : ds.pct + '%') + '</b></div>' +
     '<div class="crs">' + catRow('routine') + catRow('casa') + catRow('lavoro') + '</div>' +
     '<div class="stepper">' + icb('stStep', 'chevron-left', 'Giorno prima', 'data-n="-1"') + '<button class="chip" data-a="stStep" data-n="0">Oggi</button>' + icb('stStep', 'chevron-right', 'Giorno dopo', 'data-n="1"') + '</div></div>' +

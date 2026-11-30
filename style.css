@@ -25,8 +25,9 @@ button,input,select{font:inherit;color:inherit}
 .row+.row{border-top:1px solid var(--tr)}
 .ck{width:28px;height:28px;border-radius:10px;border:2px solid var(--bd);display:flex;align-items:center;justify-content:center;font-size:16px;color:transparent;transition:all .3s cubic-bezier(.3,1.6,.5,1);flex:none}
 .row.done .ck{background:var(--a);border-color:var(--a);color:#fff;transform:scale(1.1)}
-.row.done .tt{text-decoration:line-through;color:var(--sb)}
-.tt{flex:1;font-size:16px;min-width:0;overflow-wrap:anywhere}
+.row.done .tt{color:var(--sb)}.row.done .tl{text-decoration:line-through}
+.tt{flex:1;font-size:16px;min-width:0;overflow-wrap:break-word;word-break:normal}
+.tt .tgs{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin-top:6px}
 .tt small{display:block;font-size:12px;color:var(--sb);margin-top:1px}
 .tg{font-size:11px;padding:3px 9px;border-radius:99px;background:var(--cb);border:1px solid var(--bd);color:var(--lb);white-space:nowrap}
 .tgs{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
