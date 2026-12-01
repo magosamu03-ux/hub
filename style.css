@@ -188,3 +188,8 @@ body.d .ncard:not([style]){color:var(--tx)}
 .ptl{background:#f4f7fb}body.d .ptl{background:#1c2430}
 
 .wkd{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--lb);padding:12px 4px 4px}.wkd.now{color:var(--a)}.empty.sm{padding:4px 4px 8px;font-size:13px}
+
+.ncard{position:relative}.ncard b{padding-right:30px}
+.nck{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:8px;border:2px solid #111827;background:transparent;color:transparent;display:grid;place-items:center;padding:0;font-size:15px;cursor:pointer}
+.nck.on{background:#111827;color:#fff}.ncard.dn{opacity:.7}.ncard.dn b,.ncard.dn p{text-decoration:line-through}
+.fb.cltg.on{background:var(--a);color:#fff;border-color:var(--a)}.fb.cltg{width:auto;padding:0 14px;font-size:14px}

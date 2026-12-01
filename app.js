@@ -33,7 +33,7 @@ const CATN = { routine: 'Routine', casa: 'Casa', lavoro: 'Lavoro' };
 
 /* ---------- Regole meteo di partenza ---------- */
 const nul = null;
-function R(sky, text, icon, o) { return Object.assign({ id: uid(), on: true, sky, tmin: nul, tmax: nul, rmin: nul, rmax: nul, wmin: nul, wmax: nul, day: 'any', icon, text }, o || {}); }
+function R(sky, text, icon, o) { return Object.assign({ id: uid(), on: true, when: 'day', lmin: nul, lmax: nul, sky, tmin: nul, tmax: nul, rmin: nul, rmax: nul, wmin: nul, wmax: nul, day: 'any', icon, text }, o || {}); }
 function defaultRules() {
   return [
     R('temporale', 'Giornata da dedicare a casa e progetti', 'cloud-storm'),
@@ -47,6 +47,23 @@ function defaultRules() {
     R('nuvoloso', 'Luce morbida, perfetta per un giro fotografico', 'camera', { tmin: 8, tmax: 25, rmax: 30 }),
     R('sereno', 'Aria tersa: ottima per foto e video', 'video', { tmax: 5 }),
     R('any', 'Giornata tranquilla: scegli tu cosa fare', 'mood-smile')
+  ].concat(nightRules());
+}
+function nightRules() {
+  const N = (sky, text, icon, o) => R(sky, text, icon, Object.assign({ when: 'night' }, o || {}));
+  return [
+    N('temporale', 'Stanotte resta a casa: temporale in arrivo', 'cloud-storm'),
+    N('neve', 'Neve di notte: luce suggestiva, esci per qualche foto vicino casa', 'snowflake'),
+    N('pioggia', 'Pioggia stanotte: resta a casa, ottimo momento per montare', 'cloud-rain'),
+    N('nebbia', 'Nebbia nella notte: atmosfera perfetta per video e foto cinematografiche', 'cloud-fog'),
+    N('any', 'Vento forte stanotte: meglio restare al chiuso', 'wind', { wmin: 35 }),
+    N('any', 'Gelo: metti i guanti e fai solo un giro breve', 'snowflake', { tmax: 2 }),
+    N('sereno', 'Luna quasi piena e cielo limpido: ottima luce per foto notturne', 'camera', { lmin: 70 }),
+    N('sereno', 'Cielo buio e sereno: perfetto per stelle e lunghe esposizioni', 'camera', { lmax: 25 }),
+    N('sereno', 'Serata serena con luna a metà: bella luce per un giro', 'map-pin', { lmin: 26, lmax: 69 }),
+    N('nuvoloso', 'Freddo e cielo coperto: giro breve con i guanti', 'wind', { tmax: 8 }),
+    N('nuvoloso', 'Luna coperta dalle nuvole: serata da video al chiuso', 'video'),
+    N('any', 'Notte tranquilla: scegli tu cosa fare', 'mood-smile')
   ];
 }
 
@@ -57,7 +74,7 @@ function defaults() {
   return {
     v: 1, seeded: false,
     settings: { dark: false, hue: 210, sound: true, vol: 80, pitch: 100, mid: false, city: null, gclient: '', lastBackup: null },
-    items: [], events: [], done: {}, skip: {}, notes: defaultNotes(), astate: {}, fired: {}, rules: defaultRules(),
+    items: [], events: [], done: {}, skip: {}, notes: defaultNotes(), astate: {}, fired: {}, rules: defaultRules(), nightRules: true,
     wx: null, gev: [], gdel: [], glast: null
   };
 }
@@ -66,7 +83,7 @@ function load() {
   const d = defaults();
   try {
     const r = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (r) { Object.assign(d, r); d.settings = Object.assign(defaults().settings, r.settings || {}); }
+    if (r) { Object.assign(d, r); d.settings = Object.assign(defaults().settings, r.settings || {}); if (!r.nightRules) { d.rules = (d.rules || []).concat(nightRules()); d.nightRules = true; } }
   } catch (e) { }
   return d;
 }
@@ -645,21 +662,46 @@ function daySummary(w, D) {
   }
   return { date: D, sky, t, rain, wind, label, tmin: w.daily.temperature_2m_min[di], tmax: w.daily.temperature_2m_max[di], code: w.daily.weather_code[di], dow: pdate(D).getDay() };
 }
+const isNightH = h => h >= 20 || h < 8;
+function moonInfo(d) {
+  const jd = d.getTime() / 86400000 + 2440587.5, ph = (((jd - 2451550.1) / 29.530588853) % 1 + 1) % 1, ill = Math.round((1 - Math.cos(2 * Math.PI * ph)) / 2 * 100);
+  return { ill, name: ['Luna nuova', 'Luna crescente', 'Primo quarto', 'Gibbosa crescente', 'Luna piena', 'Gibbosa calante', 'Ultimo quarto', 'Luna calante'][Math.round(ph * 8) % 8] };
+}
+function nightHours(w) {
+  const h = new Date().getHours(), D = today(), out = [];
+  if (h >= 20) { hoursOf(w, D).filter(x => x.h >= h).forEach(x => out.push(Object.assign({ h2: x.h }, x))); hoursOf(w, addDays(D, 1)).filter(x => x.h < 8).forEach(x => out.push(Object.assign({ h2: x.h + 24 }, x))); }
+  else hoursOf(w, D).filter(x => x.h >= h && x.h < 8).forEach(x => out.push(Object.assign({ h2: x.h + 24 }, x)));
+  return out;
+}
+function nightSummary(w) {
+  const hs = nightHours(w); if (!hs.length) return null; const m = moonInfo(new Date());
+  return { night: true, label: 'Stanotte', sky: SEVN[Math.max.apply(null, hs.map(x => SEV[skyOf(x.c)]))], t: Math.min.apply(null, hs.map(x => x.t)), rain: Math.max.apply(null, hs.map(x => x.p)), wind: Math.max.apply(null, hs.map(x => x.w)), dow: new Date().getDay(), moon: m.ill, moonName: m.name };
+}
+const curSummary = w => (isNightH(new Date().getHours()) && nightSummary(w)) || daySummary(w, today());
+function bestNight(w) {
+  const hs = nightHours(w); let best = null;
+  for (let h = 20; h < 32; h += 2) { const a = hs.filter(x => x.h2 >= h && x.h2 < h + 2); if (!a.length) continue;
+    const p = Math.max.apply(null, a.map(x => x.p)), t = a.reduce((q, x) => q + x.t, 0) / a.length, wd = Math.max.apply(null, a.map(x => x.w)), sv = Math.max.apply(null, a.map(x => SEV[skyOf(x.c)]));
+    const sc = p * 1.2 + wd * .4 + Math.abs(t - 8) * 2.5 + sv * 8; if (!best || sc < best.sc) best = { sc, h: h % 24, p, t }; }
+  return best;
+}
 function ruleMatch(r, s) {
-  if (!r.on) return false; if (r.sky !== 'any' && r.sky !== s.sky) return false;
+  if (!r.on) return false; const wh = r.when || 'day'; if (wh !== 'any' && wh !== (s.night ? 'night' : 'day')) return false;
+  if (r.lmin != null && (s.moon == null || s.moon < r.lmin)) return false; if (r.lmax != null && s.moon != null && s.moon > r.lmax) return false;
+  if (r.sky !== 'any' && r.sky !== s.sky) return false;
   if (r.tmin != null && s.t < r.tmin) return false; if (r.tmax != null && s.t > r.tmax) return false;
   if (r.rmin != null && s.rain < r.rmin) return false; if (r.rmax != null && s.rain > r.rmax) return false;
   if (r.wmin != null && s.wind < r.wmin) return false; if (r.wmax != null && s.wind > r.wmax) return false;
   const we = s.dow === 0 || s.dow === 6; if (r.day === 'weekend' && !we) return false; if (r.day === 'feriale' && we) return false;
   return true;
 }
-function phraseFor(s) { for (let i = 0; i < S.rules.length; i++) if (ruleMatch(S.rules[i], s)) return { text: S.rules[i].text, icon: S.rules[i].icon, idx: i }; return { text: 'Giornata tranquilla: scegli tu cosa fare', icon: 'mood-smile', idx: -1 }; }
-function wxPhrase(w, day) { const s = daySummary(w, today()) || {}; const p = phraseFor(s); p.label = s.label || 'Oggi'; return p; }
+function phraseFor(s) { for (let i = 0; i < S.rules.length; i++) if (ruleMatch(S.rules[i], s)) return { text: S.rules[i].text, icon: S.rules[i].icon, idx: i }; return { text: s.night ? 'Notte tranquilla: scegli tu cosa fare' : 'Giornata tranquilla: scegli tu cosa fare', icon: 'mood-smile', idx: -1 }; }
+function wxPhrase(w, day) { const s = curSummary(w) || {}; const p = phraseFor(s); p.label = s.label || 'Oggi'; return p; }
 /* La scheda "Adesso": identica in Oggi e nella pagina Meteo */
 function wxNowCard(w, attrs) {
-  const cur = w.current, ph = phraseFor(daySummary(w, today()) || {});
+  const cur = w.current, cs = curSummary(w) || {}, ph = phraseFor(cs);
   return '<div class="g now"' + (attrs || '') + '><div class="nw"><i class="ti ti-' + wIcon(cur.weather_code, !cur.is_day) + ' huge"></i><div><div class="deg">' + Math.round(cur.temperature_2m) + '°</div><small>' + WTXT[skyOf(cur.weather_code)] + ' · percepita ' + Math.round(cur.apparent_temperature) + '°</small></div></div>' +
-    '<div class="ph"><i class="ti ti-' + ph.icon + '"></i><span>' + esc(ph.text) + '</span></div><small class="sub">Vento ' + Math.round(cur.wind_speed_10m) + ' km/h · umidità ' + cur.relative_humidity_2m + '%</small></div>';
+    '<div class="ph"><i class="ti ti-' + ph.icon + '"></i><span>' + esc(ph.text) + '</span></div><small class="sub">Vento ' + Math.round(cur.wind_speed_10m) + ' km/h · umidità ' + cur.relative_humidity_2m + '%' + (cs.night ? ' · ' + cs.moonName + ' ' + cs.moon + '%' : '') + '</small></div>';
 }
 async function fetchWx(force) {
   const c = S.settings.city; if (!c || V.wxBusy) return; if (!force && S.wx && Date.now() - S.wx.at < 30 * 60000) return;
@@ -683,13 +725,13 @@ function wxHtml() {
   if (!c) body = '<div class="g"><p class="note">Scegli la tua città per vedere il meteo e gli spunti.</p></div>';
   else if (!w) body = '<div class="g"><div class="empty">' + (V.wxBusy ? 'Caricamento…' : 'Nessun dato. Controlla la connessione e tocca Aggiorna.') + '</div></div>';
   else {
-    const cur = w.current, today0 = today(), s = daySummary(w, today0), ph = phraseFor(s), nowH = new Date().getHours();
+    const cur = w.current, today0 = today(), s = curSummary(w), ph = phraseFor(s), nowH = new Date().getHours();
     const strip = []; const H = w.hourly; const start = H.time.findIndex(x => x.slice(0, 10) === today0 && +x.slice(11, 13) === nowH);
     for (let i = Math.max(0, start); i < Math.min(H.time.length, Math.max(0, start) + 24); i++) strip.push('<div class="hc"><small>' + H.time[i].slice(11, 13) + '</small><i class="ti ti-' + wIcon(H.weather_code[i], +H.time[i].slice(11, 13) >= 20 || +H.time[i].slice(11, 13) < 6) + '"></i><b>' + Math.round(H.temperature_2m[i]) + '°</b><small>' + (H.precipitation_probability[i] || 0) + '%</small></div>');
-    const best = bestSlot(w, today0);
+    const nightNow = isNightH(nowH) && nightSummary(w), best = nightNow ? bestNight(w) : bestSlot(w, today0);
     const days = w.daily.time.map((D, i) => '<div class="row" data-a="wxDay" data-d="' + D + '"><i class="ti ti-' + wIcon(w.daily.weather_code[i]) + ' ic-c big3"></i><div class="tt">' + (D === today0 ? 'Oggi' : D === addDays(today0, 1) ? 'Domani' : DOWL[pdate(D).getDay()]) + '<small>' + fmtDay(D) + ' · pioggia ' + (w.daily.precipitation_probability_max[i] || 0) + '% · vento ' + Math.round(w.daily.wind_speed_10m_max[i]) + ' km/h</small></div><b class="tmm">' + Math.round(w.daily.temperature_2m_min[i]) + '° <span>/</span> ' + Math.round(w.daily.temperature_2m_max[i]) + '°</b></div>').join('');
     body = wxNowCard(w) +
-      (best ? '<div class="g row ro"><i class="ti ti-clock-heart ic-c big3"></i><div class="tt">Finestra migliore di oggi<small>' + pad(best.h) + '–' + pad(best.h + 2) + ' · ' + Math.round(best.t) + '° · pioggia ' + best.p + '%</small></div></div>' : '') +
+      (best ? '<div class="g row ro"><i class="ti ti-clock-heart ic-c big3"></i><div class="tt">' + (nightNow ? 'Finestra migliore di stanotte' : 'Finestra migliore di oggi') + '<small>' + pad(best.h) + '–' + pad((best.h + 2) % 24) + ' · ' + Math.round(best.t) + '° · pioggia ' + best.p + '%' + (nightNow ? ' · ' + nightNow.moonName + ' ' + nightNow.moon + '%' : '') + '</small></div></div>' : '') +
       '<div class="sec">Prossime 24 ore</div><div class="g"><div class="strip">' + strip.join('') + '</div></div><div class="sec">Prossimi giorni</div><div class="g">' + days + '</div>';
   }
   return pageHtml(hdr(c ? esc(c.name) : 'Meteo', 'Meteo', icb('wxRef', 'refresh', 'Aggiorna') + icb('close', 'x', 'Chiudi')) +
@@ -734,7 +776,9 @@ function ruleDesc(r) {
   if (r.tmin != null || r.tmax != null) p.push('temp ' + (r.tmin != null ? r.tmin : '…') + '–' + (r.tmax != null ? r.tmax : '…') + '°');
   if (r.rmin != null || r.rmax != null) p.push('pioggia ' + (r.rmin != null ? '≥' + r.rmin : '') + (r.rmax != null ? ' ≤' + r.rmax : '') + '%');
   if (r.wmin != null || r.wmax != null) p.push('vento ' + (r.wmin != null ? '≥' + r.wmin : '') + (r.wmax != null ? ' ≤' + r.wmax : '') + ' km/h');
-  if (r.day !== 'any') p.push(r.day === 'weekend' ? 'weekend' : 'feriali'); return p.length ? p.join(' · ') : 'sempre';
+  if (r.lmin != null || r.lmax != null) p.push('luna ' + (r.lmin != null ? '≥' + r.lmin : '') + (r.lmax != null ? ' ≤' + r.lmax : '') + '%');
+  if (r.day !== 'any') p.push(r.day === 'weekend' ? 'weekend' : 'feriali');
+  const wh = r.when || 'day'; return (wh === 'night' ? 'NOTTE 20–08 · ' : wh === 'any' ? 'GIORNO E NOTTE · ' : '') + (p.length ? p.join(' · ') : 'sempre');
 }
 function rulesHtml() {
   const rows = S.rules.map((r, i) => '<div class="row ro' + (r.on ? '' : ' off') + '"><div class="ic2"><i class="ti ti-' + r.icon + '"></i></div><div class="tt">' + esc(r.text) + '<small>' + (i + 1) + '. ' + esc(ruleDesc(r)) + '</small></div>' +
@@ -751,14 +795,16 @@ function ruleForm(r, i) {
   const n = v => v == null ? '' : v;
   return '<form data-f="rule" data-i="' + (i == null ? '' : i) + '"><div class="sh-h"><b>' + (i == null ? 'Nuova regola' : 'Modifica regola') + '</b>' + icb('close', 'x', 'Chiudi') + '</div>' +
     '<label>Frase<input name="text" value="' + esc(r.text || '') + '" maxlength="80" placeholder="Es. Giornata perfetta per un giro in bici" autocomplete="off"></label>' +
+    '<label>Quando<select name="when">' + opts([['day', 'Di giorno (08–20)'], ['night', 'Di notte (20–08)'], ['any', 'Sempre']], r.when || 'day') + '</select></label>' +
     '<label>Cielo<select name="sky">' + opts(SKIES, r.sky || 'any') + '</select></label>' +
     '<div class="two3"><label>Temp. da (°)<input name="tmin" type="number" inputmode="decimal" value="' + n(r.tmin) + '"></label><label>a (°)<input name="tmax" type="number" inputmode="decimal" value="' + n(r.tmax) + '"></label></div>' +
     '<div class="two3"><label>Pioggia da (%)<input name="rmin" type="number" min="0" max="100" value="' + n(r.rmin) + '"></label><label>a (%)<input name="rmax" type="number" min="0" max="100" value="' + n(r.rmax) + '"></label></div>' +
     '<div class="two3"><label>Vento da (km/h)<input name="wmin" type="number" min="0" value="' + n(r.wmin) + '"></label><label>a (km/h)<input name="wmax" type="number" min="0" value="' + n(r.wmax) + '"></label></div>' +
+    '<div class="two3"><label>Luna da (% luce)<input name="lmin" type="number" min="0" max="100" value="' + n(r.lmin) + '"></label><label>a (%)<input name="lmax" type="number" min="0" max="100" value="' + n(r.lmax) + '"></label></div>' +
     '<label>Giorno<select name="day">' + opts([['any', 'Tutti'], ['feriale', 'Solo feriali'], ['weekend', 'Solo weekend']], r.day || 'any') + '</select></label>' +
     '<label>Icona<select name="icon">' + opts(ICONS, r.icon || 'mood-smile') + '</select></label>' +
     '<label class="ckl"><input type="checkbox" name="on" value="1"' + (r.on === false ? '' : ' checked') + '> Regola attiva</label>' +
-    '<p class="note">Lascia vuoti i campi che non ti servono.</p>' +
+    '<p class="note">Lascia vuoti i campi che non ti servono. La luna vale solo di notte: 0% = nuova, 100% = piena. La temperatura di notte è la minima prevista.</p>' +
     '<div class="btns">' + (i != null ? '<button type="button" class="btn danger" data-a="ruleDel" data-i="' + i + '"><i class="ti ti-trash"></i> Elimina</button>' : '') + '<button type="submit" class="btn pri"><i class="ti ti-check"></i> Salva</button></div></form>';
 }
 ACT.ruleNew = () => { play('click'); openLayer('sheet', () => sheetHtml(ruleForm({}, null))).noRepaint = true; };
@@ -767,7 +813,7 @@ ACT.ruleDel = el => { if (!confirm('Eliminare questa regola?')) return; S.rules.
 function saveRule(f) {
   const text = val(f, 'text').trim(); if (!text) { toast('Scrivi la frase'); return false; }
   const num = n => { const v = val(f, n); return v === '' ? null : +v; };
-  const r = { id: uid(), on: checked(f, 'on').length > 0, sky: val(f, 'sky'), tmin: num('tmin'), tmax: num('tmax'), rmin: num('rmin'), rmax: num('rmax'), wmin: num('wmin'), wmax: num('wmax'), day: val(f, 'day'), icon: val(f, 'icon'), text };
+  const r = { id: uid(), on: checked(f, 'on').length > 0, sky: val(f, 'sky'), tmin: num('tmin'), tmax: num('tmax'), rmin: num('rmin'), rmax: num('rmax'), wmin: num('wmin'), wmax: num('wmax'), lmin: num('lmin'), lmax: num('lmax'), when: val(f, 'when') || 'day', day: val(f, 'day'), icon: val(f, 'icon'), text };
   if (f.dataset.i === '') S.rules.splice(Math.max(0, S.rules.length - 1), 0, r); else { r.id = S.rules[+f.dataset.i].id; S.rules[+f.dataset.i] = r; } save(); return true;
 }
 
@@ -806,7 +852,7 @@ function viewNote() {
   const cols = N.lists.map((L, li) => {
     const cards = L.cards.map(c => {
       const pv = plainOf(c.html);
-      return '<div class="ncard" data-a="cardOpen" data-l="' + L.id + '" data-c="' + c.id + '"' + (okCol(c.color) ? ' style="--cc:' + c.color + '"' : '') + '><b>' + esc(c.title || 'Senza titolo') + '</b>' + (pv ? '<p>' + esc(pv.slice(0, 110)) + (pv.length > 110 ? '…' : '') + '</p>' : '') + '</div>';
+      return '<div class="ncard' + (c.done ? ' dn' : '') + '" data-a="cardOpen" data-l="' + L.id + '" data-c="' + c.id + '"' + (okCol(c.color) ? ' style="--cc:' + c.color + '"' : '') + '>' + '<button type="button" class="nck' + (c.done ? ' on' : '') + '" data-a="cardTick" data-l="' + L.id + '" data-c="' + c.id + '" aria-label="Spunta scheda"><i class="ti ti-check"></i></button><b' + (c.tcol && okCol(c.tcol) ? ' style="color:' + c.tcol + '"' : '') + '>' + esc(c.title || 'Senza titolo') + '</b>' + (pv ? '<p>' + esc(pv.slice(0, 110)) + (pv.length > 110 ? '…' : '') + '</p>' : '') + '</div>';
     }).join('');
     return '<section class="ncol"><div class="nch"><b>' + esc(L.title) + '</b><span class="cnt">' + L.cards.length + '</span><button class="mini" data-a="listEdit" data-l="' + L.id + '" aria-label="Modifica lista"><i class="ti ti-dots"></i></button></div>' +
       '<div class="ncs">' + (cards || '<div class="empty">Nessuna scheda</div>') + '</div>' +
@@ -858,13 +904,14 @@ function cardPage(l, c) {
   const k = f.c, B = (cmd, ic, lab, extra) => '<button type="button" class="fb" data-a="fmt" data-cmd="' + cmd + '" ' + (extra || '') + ' aria-label="' + lab + '"><i class="ti ti-' + ic + '"></i></button>';
   const ids = 'data-l="' + l + '" data-c="' + c + '"';
   return pageHtml('<div class="h"><div><small>Scheda</small></div><div class="hr">' + icb('cardDel', 'trash', 'Elimina scheda', ids) + icb('close', 'check', 'Fatto') + '</div></div>' +
-    '<input class="ctitle" id="ctitle" data-i="ctitle" value="' + esc(k.title) + '" maxlength="80" placeholder="Titolo" autocomplete="off">' +
+    '<input class="ctitle" id="ctitle" data-i="ctitle"' + (k.tcol && okCol(k.tcol) ? ' style="color:' + k.tcol + '"' : '') + ' value="' + esc(k.title) + '" maxlength="80" placeholder="Titolo" autocomplete="off">' +
     '<div class="fmt">' +
     '<div class="fr">' + B('bold', 'bold', 'Grassetto') + B('italic', 'italic', 'Corsivo') + B('underline', 'underline', 'Sottolineato') + B('strikeThrough', 'strikethrough', 'Barrato') + B('superscript', 'superscript', 'Apice') + B('subscript', 'subscript', 'Pedice') + B('removeFormat', 'clear-formatting', 'Pulisci formato') + B('undo', 'arrow-back-up', 'Annulla') + B('redo', 'arrow-forward-up', 'Ripeti') + '</div>' +
     '<div class="fr nov"><span class="fl">Dimensione</span><span class="fsw"><button type="button" class="fsv" data-a="fszList" aria-label="Scegli la dimensione"><b id="fsv">12</b> pt <i class="ti ti-chevron-down"></i></button></span></div>' +
     '<div class="fr">' + B('formatBlock', 'h-2', 'Titolo grande', 'data-v="H2"') + B('formatBlock', 'h-3', 'Titolo medio', 'data-v="H3"') + B('formatBlock', 'blockquote', 'Citazione', 'data-v="BLOCKQUOTE"') + B('formatBlock', 'text-size', 'Testo normale', 'data-v="DIV"') + B('insertUnorderedList', 'list', 'Elenco puntato') + B('insertOrderedList', 'list-numbers', 'Elenco numerato') + '<button type="button" class="fb" data-a="ckList" aria-label="Caselle da spuntare"><i class="ti ti-checkbox"></i></button>' + B('indent', 'indent-increase', 'Rientro') + B('outdent', 'indent-decrease', 'Riduci rientro') + '</div>' +
     '<div class="fr">' + B('justifyLeft', 'align-left', 'A sinistra') + B('justifyCenter', 'align-center', 'Centrato') + B('justifyRight', 'align-right', 'A destra') + B('justifyFull', 'align-justified', 'Giustificato') + '</div>' +
-    '<div class="fr"><span class="fl">Testo</span><span class="pvc" style="background:' + TXC(220) + '"></span><input type="range" class="hs ht" min="0" max="359" value="220" data-i="tcol" data-c="tcol" aria-label="Colore testo"><button type="button" class="fb tx" data-a="fmt" data-cmd="foreColor" data-v="auto">Auto</button></div>' +
+    '<div class="fr"><span class="fl">Colore di</span><button type="button" class="fb tx cltg on" data-a="colTarget" data-v="testo">Testo</button><button type="button" class="fb tx cltg" data-a="colTarget" data-v="titolo">Titolo</button></div>' +
+    '<div class="fr"><span class="pvc" style="background:' + TXC(220) + '"></span><input type="range" class="hs ht" min="0" max="359" value="220" data-i="tcol" data-c="tcol" aria-label="Colore testo"><button type="button" class="fb tx" data-a="fmt" data-cmd="foreColor" data-v="auto">Auto</button></div>' +
     '<div class="fr"><span class="fl">Evidenzia</span>' + HCOL.map(x => '<button type="button" class="sw2' + (x ? '' : ' none') + '" style="background:' + (x || 'transparent') + '" data-a="fmt" data-cmd="hiliteColor" data-v="' + (x || 'transparent') + '" aria-label="Evidenziatore ' + (x || 'nessuno') + '"></button>').join('') + '</div>' +
     '</div>' +
     '<div class="ced" id="ced" data-i="ced" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Scrivi qui…">' + cleanHtml(k.html) + '</div>' +
@@ -878,7 +925,9 @@ function openCard(l, c) {
   L.onClose = () => { flushCard(L.card); render(true); };
   try { document.execCommand('styleWithCSS', false, true); } catch (e) { }
 }
-ACT.cardOpen = el => openCard(el.dataset.l, el.dataset.c);
+ACT.cardOpen = el => { V.colT = 'testo'; openCard(el.dataset.l, el.dataset.c); };
+ACT.cardTick = el => { const f = findCard(el.dataset.l, el.dataset.c); if (!f) return; f.c.done = !f.c.done; f.c.upd = Date.now(); save(); play(f.c.done ? 'on' : 'off'); render(true); };
+ACT.colTarget = el => { V.colT = el.dataset.v; $$('.cltg').forEach(b => b.classList.toggle('on', b.dataset.v === V.colT)); const r = $('.ht'), l = curCard(); if (r && l && V.colT === 'titolo') { const f = findCard(l.l, l.c); const m = f && /hsl\((\d+)/.exec(f.c.tcol || ''); if (m) { r.value = m[1]; INP.tcol(r); } } play('tick'); };
 function flushCard(r) {
   const f = findCard(r.l, r.c); if (!f) return; const ed = $('#ced'), ti = $('#ctitle');
   if (ed) f.c.html = cleanHtml(ed.innerHTML); if (ti) f.c.title = ti.value.trim() || 'Senza titolo'; f.c.upd = Date.now(); saveNow();
@@ -911,7 +960,9 @@ function copyText(frag) {
 /* ripristina la selezione SENZA dare il focus: così la tastiera non si apre */
 function restoreSel(ed) { if (document.activeElement !== ed) ed.setAttribute('inputmode', 'none'); if (nSel && ed.contains(nSel.startContainer)) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(nSel); } }
 ACT.fmt = el => {
-  const ed = $('#ced'); if (!ed) return; restoreSel(ed);
+  const ed = $('#ced'); if (!ed) return;
+  if (el.dataset.cmd === 'foreColor' && el.dataset.v === 'auto' && V.colT === 'titolo') { setTitleCol(''); play('tick'); return; }
+  restoreSel(ed);
   let v = el.dataset.v || null; if (v === 'auto') v = getComputedStyle(ed).color;
   try { document.execCommand('styleWithCSS', false, true); document.execCommand(el.dataset.cmd, false, v); } catch (e) { }
   play('tick'); INP.ced();
@@ -985,7 +1036,9 @@ document.addEventListener('beforeinput', e => {
   else setTimeout(() => { const n = topBlock(ed); if (n && n !== b && n.classList.contains('ck-line')) { n.setAttribute('data-ck', '0'); INP.ced(); } }, 0);
 });
 INP.tcol = el => { const p = el.parentNode.querySelector('.pvc'); if (p) p.style.background = TXC(el.value); };
+function setTitleCol(v) { const l = curCard(); if (!l) return; const f = findCard(l.l, l.c); if (!f) return; f.c.tcol = v; const t = $('#ctitle'); if (t) t.style.color = v || ''; save(); }
 CHG.tcol = el => {
+  if (V.colT === 'titolo') { setTitleCol(TXC(el.value)); play('tick'); return; }
   const ed = $('#ced'); if (!ed) return; restoreSel(ed);
   try { document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, TXC(el.value)); } catch (e) { }
   play('tick'); INP.ced();
